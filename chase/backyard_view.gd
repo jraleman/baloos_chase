@@ -1,0 +1,502 @@
+extends Node3D
+
+const Toy = preload("res://games/baloos_chase/chase/toy_mesh.gd")
+const Dog = preload("res://games/baloos_chase/chase/baloo_model.gd")
+const State = preload("res://games/baloos_chase/chase/chase_state.gd")
+const Course = preload("res://games/baloos_chase/chase/course.gd")
+const GOLD := Color("ffc866")
+
+var camera: Camera3D
+var baloo: Node3D
+var runner: Node3D
+var ball: Node3D
+var dog_label: Label3D
+var landing: Node3D
+var landing_label: Label3D
+var dots: Array[MeshInstance3D] = []
+var obstacles: Dictionary = {}
+var runner_legs: Array[Node3D] = []
+var runner_arms: Array[Node3D] = []
+var _preview_key := Vector3.INF
+var _time := 0.0
+var _last_phase := -1
+var _phase_time := 0.0
+
+
+func _ready() -> void:
+	_lighting()
+	_build_yard()
+	baloo = Dog.new()
+	add_child(baloo)
+	_build_runner()
+	ball = Node3D.new()
+	ball.name = "FetchBall"
+	add_child(ball)
+	Toy.oval(ball, "Ball", Vector3.ZERO, Vector3.ONE * 0.36, Color("f5ac42"))
+	var seam := TorusMesh.new()
+	seam.inner_radius = 0.172
+	seam.outer_radius = 0.184
+	seam.rings = 16
+	seam.ring_segments = 6
+	Toy.part(ball, "CreamSeam", seam, Vector3.ZERO, Color("fff3cf"))
+	dog_label = Toy.label(self, "BalooCue", "BALOO", Vector3.ZERO, 42)
+	dog_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	dog_label.pixel_size = 0.009
+	for index in 100:
+		var dot := Toy.oval(self, "ArcDot%d" % index, Vector3.ZERO, Vector3.ONE * 0.1, GOLD)
+		dot.material_override = Toy.material(GOLD, true)
+		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		dot.hide()
+		dots.append(dot)
+	landing = Node3D.new()
+	landing.name = "FirstImpact"
+	add_child(landing)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.48
+	ring.outer_radius = 0.57
+	ring.rings = 24
+	ring.ring_segments = 6
+	var marker := Toy.part(landing, "Ring", ring, Vector3.ZERO, GOLD)
+	marker.material_override = Toy.material(GOLD, true)
+	landing_label = Toy.label(landing, "ImpactLabel", "FIRST BOUNCE", Vector3(0, 0.55, 0), 32)
+	landing_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	camera = Camera3D.new()
+	camera.name = "ChaseCamera"
+	camera.current = true
+	camera.near = 0.08
+	camera.far = 220.0
+	add_child(camera)
+
+
+func _lighting() -> void:
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color("7fbacb")
+	sky_material.sky_horizon_color = Color("e1e6c6")
+	sky_material.ground_bottom_color = Color("658b59")
+	sky_material.ground_horizon_color = Color("c5d5ad")
+	sky.sky_material = sky_material
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("e4f0e2")
+	environment.ambient_light_energy = 0.35
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var world := WorldEnvironment.new()
+	world.environment = environment
+	add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.name = "AfternoonSun"
+	sun.rotation_degrees = Vector3(-48, -32, 0)
+	sun.light_color = Color("fff1d3")
+	sun.light_energy = 0.5
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 100.0
+	sun.shadow_bias = 0.04
+	add_child(sun)
+
+
+func _build_yard() -> void:
+	Toy.box(
+		self, "NeighborhoodLawn", Vector3(0, -0.35, -40), Vector3(160, 0.6, 220), Color("719757")
+	)
+	Toy.box(self, "FetchingLawn", Vector3(0, -0.08, -42), Vector3(10.3, 0.16, 97), Color("89b265"))
+	for distance in range(3, 30):
+		for column in 2:
+			Toy.box(
+				self,
+				"PavingStone",
+				Vector3(1.63 + column * 1.24, 0.016, -distance - 0.47),
+				Vector3(1.2, 0.038, 0.94),
+				Color("d2c4a0") if (distance + column) % 3 == 0 else Color("e2d5b3")
+			)
+	Toy.box(self, "SoftMud", Vector3(2.4, 0.008, -61.5), Vector3(3.8, 0.025, 5), Color("876b4c"))
+	for index in 5:
+		Toy.oval(
+			self,
+			"MudGlint",
+			Vector3(1.05 + (index % 2) * 1.7, 0.027, -59.7 - index * 0.84),
+			Vector3(1.1, 0.018, 0.68),
+			Color("a48a65")
+		)
+	for side in [-1, 1]:
+		for distance in range(-5, 94, 3):
+			Toy.cylinder(
+				self,
+				"FencePost",
+				Vector3(side * 5.3, 0.62, -distance),
+				0.115,
+				1.25,
+				Color("e7d9b8"),
+				0.09
+			)
+		for height in [0.35, 0.85]:
+			Toy.box(
+				self,
+				"FenceRail",
+				Vector3(side * 5.3, height, -43),
+				Vector3(0.1, 0.13, 98),
+				Color("e2cfa5")
+			)
+	var board := Course.BANK_BOARD
+	Toy.box(self, "BankBoard", board["position"], board["size"], Color("c68e5b"))
+	for data in Course.OBSTACLES:
+		_build_obstacle(data)
+	_sign(Vector3(-3.9, 0, -25), "JUMP", Color("e4a449"))
+	_sign(Vector3(3.8, 0, -40), "GO LEFT", Color("4c9681"))
+	_sign(Vector3(-3.9, 0, -52), "JUMP / RIGHT", Color("e4a449"))
+	_sign(Vector3(3.9, 0, -66), "SNIFF SPOT", Color("c77d88"))
+	_sign(Vector3(-3.9, 0, -36), "SNIFF SPOT", Color("c77d88"))
+	_sign(Vector3(3.9, 0, -81), "LAST CHANCE", Color("c77d65"))
+	_flower_bed(Vector3(-3.95, 0, -38))
+	_flower_bed(Vector3(3.95, 0, -68))
+	_house(Vector3(-9, 0, 7), Color("eac985"), Color("c46f50"), Vector3(9, 4, 7))
+	_house(Vector3(8.7, 0, -65), Color("609b8a"), Color("3b6260"), Vector3(5, 2.8, 5))
+	_house(Vector3(-7.3, 0, -13), Color("c87c62"), Color("785c4d"), Vector3(2, 1.4, 2.3))
+	var random := RandomNumberGenerator.new()
+	random.seed = 73291
+	for index in 20:
+		var side := -1 if index % 2 == 0 else 1
+		_tree(
+			Vector3(side * random.randf_range(8.0, 16.0), 0, -index * 5.1 + 3),
+			random.randf_range(0.8, 1.3),
+			index % 3
+		)
+	for index in 34:
+		var side := -1 if index % 2 == 0 else 1
+		Toy.oval(
+			self,
+			"GrassClump",
+			Vector3(side * (4.65 + random.randf_range(-0.08, 0.1)), 0.09, -index * 2.7),
+			Vector3(0.38, 0.24, 0.5),
+			Color("5e9659")
+		)
+	_bench(Vector3(-7, 0, -42))
+	_bench(Vector3(7.5, 0, -26))
+	for side in [-1, 1]:
+		Toy.box(
+			self, "GatePost", Vector3(side * 4.7, 1.8, -88), Vector3(0.3, 3.6, 0.3), Color("f2deb4")
+		)
+	Toy.box(self, "GateArch", Vector3(0, 3.4, -88), Vector3(9.7, 0.65, 0.3), Color("477d68"))
+	Toy.label(self, "GateTitle", "THE GARDEN GATE", Vector3(0, 3.42, -87.82), 72)
+	Toy.box(self, "FinishLine", Vector3(0, 0.016, -88), Vector3(9.5, 0.035, 0.25), GOLD)
+	_bunting(-7.0)
+	_bunting(-73.0)
+	for index in 4:
+		var cloud := Node3D.new()
+		cloud.position = Vector3(-26 + index * 19, 16 + (index % 2) * 5, -45 - index * 17)
+		add_child(cloud)
+		for puff in 3:
+			Toy.oval(
+				cloud,
+				"Cloud",
+				Vector3(puff * 3.0, (puff % 2) * 0.5, 0),
+				Vector3(7, 2.1, 3),
+				Color("f7f2dc")
+			)
+
+
+func _build_obstacle(data: Dictionary) -> void:
+	var root := Node3D.new()
+	root.name = data["id"]
+	var centre: Vector3 = data["position"]
+	var size: Vector3 = data["size"]
+	root.position = Vector3(centre.x, 0, centre.z)
+	add_child(root)
+	obstacles[data["id"]] = root
+	if data["kind"] == "hurdle":
+		Toy.box(
+			root,
+			"SoftGardenRail",
+			Vector3(0, size.y - 0.12, 0),
+			Vector3(size.x, 0.23, size.z),
+			Color("fff0cf")
+		)
+		var stripes := ceili(size.x / 0.7)
+		for index in stripes:
+			Toy.box(
+				root,
+				"JumpStripe",
+				Vector3(-size.x * 0.5 + 0.2 + index * 0.7, size.y - 0.12, size.z * 0.5 + 0.007),
+				Vector3(0.25, 0.23, 0.02),
+				Color("e69e49")
+			)
+		for side in [-1, 1]:
+			Toy.box(
+				root,
+				"RailFoot",
+				Vector3(side * (size.x * 0.5 - 0.2), size.y * 0.5, 0),
+				Vector3(0.16, size.y, size.z),
+				Color("597d60")
+			)
+	else:
+		var count := maxi(2, roundi(size.x / 1.25))
+		var width := size.x / count
+		for index in count:
+			var x := -size.x * 0.5 + width * (index + 0.5)
+			Toy.box(
+				root,
+				"GardenCrate",
+				Vector3(x, size.y * 0.5, 0),
+				Vector3(width - 0.06, size.y, size.z),
+				Color("b88655")
+			)
+			for y in [0.12, size.y - 0.12]:
+				Toy.box(
+					root,
+					"CrateFrame",
+					Vector3(x, y, size.z * 0.5 + 0.02),
+					Vector3(width, 0.12, 0.06),
+					Color("e4ba78")
+				)
+			var brace := Toy.box(
+				root,
+				"CrateBrace",
+				Vector3(x, size.y * 0.5, size.z * 0.5 + 0.025),
+				Vector3(0.12, size.y, 0.06),
+				Color("e4ba78")
+			)
+			brace.rotation.z = -0.45
+
+
+func _tree(position: Vector3, size: float, palette: int) -> void:
+	var root := Node3D.new()
+	root.position = position
+	root.scale = Vector3.ONE * size
+	add_child(root)
+	Toy.cylinder(root, "Trunk", Vector3(0, 1.25, 0), 0.28, 2.5, Color("886745"), 0.16)
+	var colors := [Color("548960"), Color("6b9b63"), Color("91ab63")]
+	Toy.oval(root, "Canopy", Vector3(0, 3.05, 0), Vector3(3.7, 3.5, 3.4), colors[palette])
+	Toy.oval(
+		root,
+		"CanopySide",
+		Vector3(1.1, 2.85, 0.3),
+		Vector3(2.4, 2.2, 2.5),
+		colors[(palette + 1) % 3]
+	)
+
+
+func _house(position: Vector3, color: Color, roof_color: Color, size: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = position
+	add_child(root)
+	Toy.box(root, "Walls", Vector3(0, size.y * 0.5, 0), size, color)
+	for side in [-1, 1]:
+		var roof := Toy.box(
+			root,
+			"Roof",
+			Vector3(side * size.x * 0.25, size.y + size.x * 0.12, 0),
+			Vector3(size.x * 0.59, 0.17, size.z + 0.6),
+			roof_color
+		)
+		roof.rotation.z = side * -0.42
+	Toy.box(
+		root,
+		"Door",
+		Vector3(0, size.y * 0.3, size.z * 0.5 + 0.02),
+		Vector3(size.x * 0.23, size.y * 0.6, 0.06),
+		Color("465c54")
+	)
+	for side in [-1, 1]:
+		Toy.box(
+			root,
+			"WindowFrame",
+			Vector3(side * size.x * 0.3, size.y * 0.62, size.z * 0.5 + 0.025),
+			Vector3(size.x * 0.19, size.y * 0.3, 0.08),
+			Color("f1e4c4")
+		)
+		Toy.box(
+			root,
+			"Window",
+			Vector3(side * size.x * 0.3, size.y * 0.62, size.z * 0.5 + 0.07),
+			Vector3(size.x * 0.15, size.y * 0.24, 0.035),
+			Color("77aab4")
+		)
+
+
+func _bench(position: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = position
+	root.rotation.y = 0.2
+	add_child(root)
+	Toy.box(root, "Seat", Vector3(0, 0.6, 0), Vector3(2.5, 0.14, 0.8), Color("c79a65"))
+	Toy.box(root, "Back", Vector3(0, 1.1, -0.35), Vector3(2.5, 0.75, 0.12), Color("d3b078"))
+	for side in [-1, 1]:
+		Toy.box(
+			root, "Leg", Vector3(side * 0.85, 0.3, 0), Vector3(0.15, 0.6, 0.65), Color("537367")
+		)
+
+
+func _sign(position: Vector3, text: String, color: Color) -> void:
+	var root := Node3D.new()
+	root.position = position
+	add_child(root)
+	Toy.box(root, "Post", Vector3(0, 0.6, 0), Vector3(0.1, 1.2, 0.1), Color("9b784e"))
+	Toy.box(root, "Sign", Vector3(0, 1.25, 0), Vector3(1.6, 0.65, 0.12), color)
+	Toy.label(root, "Words", text, Vector3(0, 1.25, 0.075), 26)
+
+
+func _flower_bed(position: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = position
+	add_child(root)
+	Toy.oval(root, "GardenSoil", Vector3(0, 0.01, 0), Vector3(1.0, 0.06, 2.2), Color("99744d"))
+	for index in 8:
+		var x := -0.28 + (index % 2) * 0.56
+		var z := -0.75 + float(index / 2) * 0.48
+		Toy.cylinder(root, "Stem", Vector3(x, 0.19, z), 0.025, 0.38, Color("477d57"))
+		Toy.oval(
+			root,
+			"Flower",
+			Vector3(x, 0.4, z),
+			Vector3(0.25, 0.14, 0.25),
+			Color("f5c576") if index % 3 == 0 else Color("dd9296")
+		)
+
+
+func _bunting(z: float) -> void:
+	Toy.box(self, "BuntingCord", Vector3(0, 3.6, z), Vector3(10.5, 0.018, 0.018), Color("ece0b9"))
+	for index in 13:
+		var x := -4.8 + index * 0.8
+		(
+			Toy
+			. polygon(
+				self,
+				"Pennant",
+				PackedVector3Array(
+					[
+						Vector3(x, 3.6, z),
+						Vector3(x + 0.55, 3.6, z),
+						Vector3(x + 0.27, 3.0, z),
+					]
+				),
+				[Color("e2a353"), Color("d27b78"), Color("4e9988")][index % 3]
+			)
+		)
+
+
+func _build_runner() -> void:
+	runner = Node3D.new()
+	runner.name = "Runner"
+	add_child(runner)
+	Toy.oval(runner, "Tee", Vector3(0, 1.05, 0), Vector3(0.64, 0.72, 0.4), Color("367e83"))
+	Toy.oval(runner, "Head", Vector3(0, 1.63, -0.04), Vector3(0.43, 0.47, 0.4), Color("d7a47b"))
+	Toy.oval(runner, "Cap", Vector3(0, 1.84, 0), Vector3(0.49, 0.2, 0.47), GOLD)
+	Toy.box(runner, "CapBrim", Vector3(0, 1.8, -0.28), Vector3(0.45, 0.06, 0.33), GOLD)
+	for side in [-1, 1]:
+		var leg := Node3D.new()
+		leg.position = Vector3(side * 0.18, 0.79, 0)
+		runner.add_child(leg)
+		runner_legs.append(leg)
+		Toy.oval(leg, "Trousers", Vector3(0, -0.3, 0), Vector3(0.23, 0.62, 0.25), Color("3a4957"))
+		Toy.oval(leg, "Shoe", Vector3(0, -0.71, -0.08), Vector3(0.27, 0.18, 0.43), Color("cf6c55"))
+		var arm := Node3D.new()
+		arm.position = Vector3(side * 0.38, 1.28, 0)
+		runner.add_child(arm)
+		runner_arms.append(arm)
+		Toy.oval(arm, "Sleeve", Vector3(0, -0.1, 0), Vector3(0.23, 0.29, 0.26), Color("367e83"))
+		Toy.oval(arm, "Arm", Vector3(0, -0.33, 0), Vector3(0.16, 0.38, 0.18), Color("d7a47b"))
+
+
+func present(state: RefCounted, delta: float, reduced_motion: bool, snap := false) -> void:
+	if camera == null:
+		return
+	_time += delta
+	if state.phase != _last_phase:
+		_last_phase = state.phase
+		_phase_time = 0.0
+	_phase_time += delta
+	runner.position = state.player
+	baloo.position = state.dog
+	var running: bool = state.phase in [State.Phase.FETCH, State.Phase.CHASE]
+	var sniffing: bool = state.phase == State.Phase.CHASE and state.sniff_left > 0.0
+	var facing := atan2(-state.dog_facing.x, -state.dog_facing.z)
+	if (
+		state.phase == State.Phase.AIM
+		or (state.phase == State.Phase.READY and state.phase_time < 0.9)
+	):
+		facing = PI
+	baloo.rotation.y = (
+		facing if snap else lerp_angle(baloo.rotation.y, facing, minf(delta * 9.0, 1.0))
+	)
+	baloo.pose(_time, running and not sniffing, sniffing, reduced_motion)
+	var chasing: bool = state.phase == State.Phase.CHASE
+	for index in runner_legs.size():
+		var wave := sin(_time * 15 + index * PI) if chasing else 0.0
+		runner_legs[index].rotation.x = wave * 0.6
+		runner_arms[index].rotation.x = -wave * 0.6
+		if state.phase == State.Phase.WON:
+			runner_arms[index].rotation.z = -1.8 if index == 0 else 1.8
+		else:
+			runner_arms[index].rotation.z = 0.0
+	if state.phase == State.Phase.FETCH and state.phase_time < 0.3:
+		runner_arms[1].rotation.x = 2.5 - state.phase_time * 7
+	runner.rotation.z = -0.13 if state.stumble_left > 0 else 0.0
+	match state.phase:
+		State.Phase.AIM:
+			ball.position = State.THROW_ORIGIN
+		State.Phase.FETCH:
+			ball.position = state.ball.position
+			ball.rotate_x(delta * 12)
+		State.Phase.READY, State.Phase.CHASE:
+			ball.position = baloo.to_global(Vector3(0, 1.01, -1.15))
+		State.Phase.WON:
+			ball.position = ball.position.lerp(
+				state.player + State.THROW_ORIGIN, minf(delta * 12, 1)
+			)
+	dog_label.position = state.dog + Vector3(0, 2.1, 0)
+	dog_label.text = "SNIFF!" if sniffing else ("RETRIEVE!" if state.can_retrieve() else "BALOO")
+	dog_label.modulate = GOLD if state.can_retrieve() else Color("fff3cf")
+	for id: String in obstacles:
+		var obstacle: Node3D = obstacles[id]
+		var tipped: bool = state.hit_obstacles.has(id)
+		obstacle.rotation.x = lerpf(
+			obstacle.rotation.x, -1.35 if tipped else 0.0, minf(delta * 14, 1)
+		)
+		obstacle.scale.y = lerpf(obstacle.scale.y, 0.2 if tipped else 1.0, minf(delta * 14, 1))
+		if snap:
+			obstacle.rotation.x = 0
+			obstacle.scale.y = 1
+	_update_preview(state)
+	var viewport_size := get_viewport().get_visible_rect().size
+	var portrait := viewport_size.y > viewport_size.x
+	var aiming: bool = state.phase in [State.Phase.AIM, State.Phase.FETCH]
+	var anchor: Vector3 = Vector3.ZERO if aiming else state.player
+	var desired := Vector3(
+		anchor.x * 0.42 + (1.7 if aiming else 0.4),
+		6.4 if portrait else 4.4,
+		anchor.z + (12.0 if portrait else 8.3)
+	)
+	camera.fov = 77.0 if portrait else 62.0
+	var target := Vector3(anchor.x * 0.28, 0.65, anchor.z - (4.0 if portrait else 6.0))
+	camera.position = (
+		desired
+		if snap or reduced_motion
+		else camera.position.lerp(desired, 1.0 - exp(-delta * 9.0))
+	)
+	camera.look_at(target)
+
+
+func _update_preview(state: RefCounted) -> void:
+	var show_preview: bool = state.phase == State.Phase.AIM
+	landing.visible = show_preview
+	if not show_preview:
+		for dot in dots:
+			dot.hide()
+		_preview_key = Vector3.INF
+		return
+	var key := Vector3(state.aim_yaw, state.aim_pitch, state.power)
+	if key.is_equal_approx(_preview_key):
+		return
+	_preview_key = key
+	var points: PackedVector3Array = state.trajectory()
+	for index in dots.size():
+		dots[index].visible = index < points.size()
+		if index < points.size():
+			dots[index].position = points[index]
+	var last := points[-1]
+	var valid := absf(last.x) < Course.HALF_WIDTH and -last.z < Course.FETCH_LIMIT
+	landing.position = Vector3(last.x, Course.floor_height(last) + 0.07, last.z)
+	landing_label.text = "FIRST BOUNCE" if valid else "OUT OF BOUNDS"
+	landing_label.modulate = GOLD if valid else Color("ff9c86")

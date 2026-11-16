@@ -1,4 +1,4 @@
-# Baloo Chase - Game Design Document
+# Baloo's Chase - Game Design Document
 
 A physics-based game of fetch with a twist: throw a ball to a dog, then chase
 the dog to retrieve it. The dog gets the ball; you do the fetching.
@@ -7,8 +7,15 @@ The idea combines deliberate aim-and-launch physics with a playful chase
 runner. A good throw should set up an interesting chase, not just travel the
 greatest distance.
 
-This is a **draft design**, not implemented gameplay. The repository is at the
-**concept stage**; see [README.md](README.md) for current status and host setup.
+The **first backyard slice is implemented**: one throw, a physics-driven fetch,
+a free-steering auto-run chase and retrieval, with results and retry in the
+shared host. It supports keyboard/mouse, gamepad and multitouch, and uses the
+supplied `baloo.jpeg` as the reference for an original low-poly dog.
+
+The broader design below remains a **draft**, not a claim that every proposed
+surface, level or mode exists. See [README.md](README.md) for the implemented
+scope, controls, host setup and validation commands. Park, woodland, progression,
+slopes and endless mode are not part of this first slice.
 
 ## Design direction
 
@@ -132,8 +139,8 @@ the player is safely stopped.
 | Retrieve | E | West face button | Retrieve button |
 | Pause | Escape | Menu / Start | Pause button |
 
-The prototype should compare lane changes with free lateral steering before
-committing to either. Both must preserve the auto-run, jump-and-dodge premise.
+The backyard slice uses **free lateral steering**, selected for the first
+implementation, while preserving the auto-run, jump-and-dodge premise.
 
 Aim and chase inputs need distinct contexts. Pausing, restarting or changing
 phase must not turn a held button into an accidental throw or retrieval.
@@ -219,6 +226,7 @@ balls, dog reachability, pause/restart, held inputs across phase changes,
 different frame rates and reproducible seeded sections. Visual checks must
 also confirm that the camera gives enough warning before required actions.
 
-Run instructions and validation commands belong in [README.md](README.md)
-once there is something runnable. Throw limits, steering style, course lengths,
-scoring thresholds and final bindings remain open prototype decisions.
+Run instructions and validation commands are in [README.md](README.md).
+The backyard's throw limits, free steering, 88-metre course and initial bindings
+are implemented prototype choices, not final tuning. Larger-scale progression,
+scoring thresholds and additional courses remain open design decisions.
