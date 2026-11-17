@@ -25,22 +25,28 @@ var _phase_time := 0.0
 var _dog_yaw := PI
 
 
+## The cover and live courses share the same ball without constructing an entire yard.
+static func create_ball() -> Node3D:
+	var visual := Node3D.new()
+	visual.name = "FetchBall"
+	Toy.oval(visual, "Ball", Vector3.ZERO, Vector3.ONE * 0.36, Color("f5ac42"))
+	var seam := TorusMesh.new()
+	seam.inner_radius = 0.172
+	seam.outer_radius = 0.184
+	seam.rings = 16
+	seam.ring_segments = 6
+	Toy.part(visual, "CreamSeam", seam, Vector3.ZERO, Color("fff3cf"))
+	return visual
+
+
 func _ready() -> void:
 	_lighting()
 	_build_yard()
 	baloo = Dog.new()
 	add_child(baloo)
 	_build_runner()
-	ball = Node3D.new()
-	ball.name = "FetchBall"
+	ball = create_ball()
 	add_child(ball)
-	Toy.oval(ball, "Ball", Vector3.ZERO, Vector3.ONE * 0.36, Color("f5ac42"))
-	var seam := TorusMesh.new()
-	seam.inner_radius = 0.172
-	seam.outer_radius = 0.184
-	seam.rings = 16
-	seam.ring_segments = 6
-	Toy.part(ball, "CreamSeam", seam, Vector3.ZERO, Color("fff3cf"))
 	dog_label = Toy.label(self, "BalooCue", "BALOO", Vector3.ZERO, 42)
 	dog_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	dog_label.pixel_size = 0.009

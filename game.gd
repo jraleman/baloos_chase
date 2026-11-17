@@ -141,6 +141,7 @@ static func manifest() -> GameManifest:
 static func _theme() -> GameTheme:
 	var theme := GameTheme.new()
 	theme.logo_texture_path = "res://games/baloos_chase/assets/icon.svg"
+	theme.cover_texture_path = "res://games/baloos_chase/assets/cover.png"
 	theme.accent = Color("ffc866")
 	theme.light = Color("fff3cf")
 	theme.plaque_color = Color("317964")
