@@ -1,7 +1,7 @@
 extends Control
 
 const State = preload("res://games/baloos_chase/chase/chase_state.gd")
-const Course = preload("res://games/baloos_chase/chase/course.gd")
+const Medals = preload("res://games/baloos_chase/chase/medals.gd")
 const INK := Color("18372f")
 const CREAM := Color("fff3d8")
 const GOLD := Color("ffc866")
@@ -21,6 +21,7 @@ var _step: Label
 var _headline: Label
 var _detail: Label
 var _stats: Label
+var _goal: Label
 var _power_text: Label
 var _power: ProgressBar
 var _guide_text: Label
@@ -49,6 +50,7 @@ func _ready() -> void:
 	_detail = _label(_card, "", Color("d4e0c9"))
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_stats = _label(_card, "", GOLD)
+	_goal = _label(_card, "", GOLD)
 	_power_text = _label(_card, "", GOLD)
 	_power_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_power = ProgressBar.new()
@@ -144,7 +146,8 @@ func layout_hud() -> void:
 			child.add_theme_constant_override("icon_max_width", roundi(20 * _unit))
 			child.add_theme_font_size_override("font_size", roundi(15 * _unit))
 	var card_width := minf(660.0, screen.x - margin * 2)
-	var card_y := screen.y - 128 - margin
+	var card_height := 148.0 if _phase == State.Phase.AIM else 128.0
+	var card_y := screen.y - card_height - margin
 	if show_touch and portrait:
 		card_y -= 152
 	if short_screen:
@@ -153,14 +156,15 @@ func layout_hud() -> void:
 	_card.position = Vector2((screen.x - card_width) * 0.5, card_y) * _unit
 	if short_screen:
 		_card.position.x = margin * _unit
-	_card.size = Vector2(card_width, 128) * _unit
+	_card.size = Vector2(card_width, card_height) * _unit
 	_place_label(_step, Rect2(17, 10, card_width - 34, 17), 10)
 	_place_label(_headline, Rect2(17, 29, card_width - 34, 29), 18 if screen.x < 600 else 22)
 	_place_label(_detail, Rect2(17, 60, card_width - 34, 39), 12 if screen.x < 600 else 13)
 	_place_label(_stats, Rect2(17, 104, card_width - 34, 18), 11)
-	_power.position = Vector2(17, 109) * _unit
+	_place_label(_goal, Rect2(17, 100, card_width - 34, 18), 11)
+	_power.position = Vector2(17, 129) * _unit
 	_power.size = Vector2(card_width - 105, 7) * _unit
-	_place_label(_power_text, Rect2(card_width - 80, 99, 64, 23), 12)
+	_place_label(_power_text, Rect2(card_width - 80, 119, 64, 23), 12)
 	touch_rects.clear()
 	for button: Button in _buttons.values():
 		button.hide()
@@ -216,7 +220,9 @@ func set_notice(message: String) -> void:
 	_notice.visible = not message.is_empty()
 
 
-func present(state: RefCounted, input: RefCounted, best_time: float, touch: bool) -> void:
+func present(
+	state: RefCounted, input: RefCounted, best_time: float, touch: bool, best_medal := Medals.NONE
+) -> void:
 	for action: String in _buttons:
 		_buttons[action].set_pressed_no_signal(input.is_action_held(action))
 	if _phase != state.phase or show_touch != touch:
@@ -224,11 +230,25 @@ func present(state: RefCounted, input: RefCounted, best_time: float, touch: bool
 		show_touch = touch
 		layout_hud()
 	_record.text = "BEST RECOVERY  %.2f s" % best_time if best_time > 0 else "YOUR FIRST FETCH"
+	if best_time > 0.0 and best_medal != Medals.NONE:
+		_record.text = "BEST  %.2f s / %s" % [best_time, Medals.label(best_medal).to_upper()]
+	var park: bool = state.course.id == "park"
+	var woodland: bool = state.course.id == "woodland"
+	_subtitle.text = "%s  /  %02d" % [state.course.title.to_upper(), state.course.number]
+	if park and state.phase not in [State.Phase.AIM, State.Phase.FETCH]:
+		_subtitle.text += "  /  " + state.course.route_name(state.route_side).to_upper()
 	var retrieve_key := OS.get_keycode_string(int(input.bindings["retrieve"]))
 	var throw_key := OS.get_keycode_string(int(input.bindings["throw"]))
 	var jump_key := OS.get_keycode_string(int(input.bindings["jump"]))
+	var jump_hint := "press %s to jump" % jump_key
+	if input.last_device == "gamepad":
+		jump_hint = "press south / A to jump"
+	elif show_touch:
+		jump_hint = "tap Jump"
 	_power.visible = state.phase == State.Phase.AIM
 	_power_text.visible = _power.visible
+	_goal.visible = _power.visible
+	_goal.text = "OPTIONAL GOLD: CLEAN IN %.2f s" % state.course.gold_target
 	_stats.visible = not _power.visible
 	_power.value = state.power * 100.0
 	_power_text.text = "%d%%" % roundi(state.power * 100)
@@ -244,6 +264,12 @@ func present(state: RefCounted, input: RefCounted, best_time: float, touch: bool
 		State.Phase.AIM:
 			_step.text = "01 / THROW     >     02 / CHASE     >     03 / RETRIEVE"
 			_headline.text = "A good throw starts a great chase."
+			if park:
+				_step.text = "01 / THROW  -  LEFT: MEADOW  /  RIGHT: PAVING"
+				_headline.text = "Your throw chooses the fork."
+			elif woodland:
+				_step.text = "01 / THROW  -  READ THE HILL"
+				_headline.text = "Hills change the bounce."
 			_detail.text = (
 				"Move the mouse to aim. Hold %s or left click; release to throw." % throw_key
 			)
@@ -260,28 +286,46 @@ func present(state: RefCounted, input: RefCounted, best_time: float, touch: bool
 			_step.text = "01 / FETCH"
 			_headline.text = "He's got places to be."
 			_detail.text = "Watch the bounce. Baloo is fetching your ball..."
+			if woodland:
+				_detail.text = "Stones roll; grass grips. Watch the slope."
 		State.Phase.READY:
 			_step.text = "02 / GET READY"
 			_headline.text = (
 				"Chase in %d..." % maxi(1, ceili(State.READY_SECONDS - state.phase_time))
 			)
 			_detail.text = "Forward running is automatic. Steer freely; jump the striped hurdles."
+			if park:
+				_detail.text = (
+					"Follow Baloo %s at the hedge. Jump rails; steer around benches."
+					% ("left" if state.route_side < 0.0 else "right")
+				)
+			elif woodland:
+				_detail.text = "Jump cream-striped logs; steer around timber and mud."
 		State.Phase.CHASE:
 			_step.text = "02 / CHASE     >     03 / RETRIEVE"
 			_headline.text = "Catch that cheeky dog."
-			var obstacle := Course.next_obstacle(-state.player.z)
+			var obstacle: Dictionary = state.course.next_obstacle(-state.player.z, state.route_side)
 			_detail.text = "Stay close. Baloo's sniff breaks are your chance to catch up."
 			if not obstacle.is_empty():
-				_detail.text = (
-					"Striped hurdle ahead - jump with %s / south button." % jump_key
-					if obstacle["kind"] == "hurdle"
-					else "Garden crates ahead - steer around them."
-				)
+				match obstacle["kind"]:
+					"hurdle", "log":
+						_detail.text = ("Striped %s ahead - %s." % [obstacle["kind"], jump_hint])
+					"hedge":
+						_detail.text = (
+							"Take the %s fork with Baloo. The hedge blocks the middle."
+							% ("left" if state.route_side < 0.0 else "right")
+						)
+					"bench":
+						_detail.text = "Park bench ahead - steer around it."
+					"timber":
+						_detail.text = "Stacked timber ahead - steer around it."
+					_:
+						_detail.text = "Garden crates ahead - steer around them."
 			if state.sniff_left > 0.0:
 				_headline.text = "SNIFF BREAK - close the gap!"
 			if state.stumble_left > 0.0:
 				_headline.text = "A stumble! Keep going."
-				_detail.text = "Jump the striped hurdles. Steer around the taller crates."
+				_detail.text = "Jump low obstacles. Steer around tall ones."
 			if state.can_retrieve():
 				_headline.text = "NOW! Retrieve the ball!"
 				_detail.text = "Press %s to take it back. Good dog!" % retrieve_key

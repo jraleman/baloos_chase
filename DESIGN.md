@@ -7,15 +7,20 @@ The idea combines deliberate aim-and-launch physics with a playful chase
 runner. A good throw should set up an interesting chase, not just travel the
 greatest distance.
 
-The **first backyard slice is implemented**: one throw, a physics-driven fetch,
-a free-steering auto-run chase and retrieval, with results and retry in the
-shared host. It supports keyboard/mouse, gamepad and multitouch, and uses the
-supplied `baloo.jpeg` as the reference for an original low-poly dog.
+The **backyard, park and woodland courses are implemented**: one throw, a
+physics-driven fetch, a free-steering auto-run chase and retrieval, with results
+and retry in the shared host. A backyard recovery unlocks the park's
+throw-selected meadow/paving fork, dividing hedge and benches. A park recovery
+opens the woodland trail, with real slopes, fallen logs, timber stacks and
+mud. Each course has independent saved best times and medals, with personal-best
+comparisons and clean-run goals on the results screen. All three support keyboard/mouse,
+gamepad and multitouch, and use the supplied `baloo.jpeg` as the reference for
+an original low-poly dog.
 
 The broader design below remains a **draft**, not a claim that every proposed
 surface, level or mode exists. See [README.md](README.md) for the implemented
-scope, controls, host setup and validation commands. Park, woodland, progression,
-slopes and endless mode are not part of this first slice.
+scope, controls, host setup and validation commands. Cosmetics and endless mode
+remain future work.
 
 ## Design direction
 
@@ -102,14 +107,20 @@ obstacle combinations and the timing of catch opportunities.
 ## World, levels and obstacles
 
 Begin with compact, authored play areas. Each introduces one idea in a safe
-space before combining it with earlier lessons. The following are candidate
-settings, not a committed level count:
+space before combining it with earlier lessons. These three settings are now
+playable; additional variants remain open:
 
-| Setting | Main lesson | Possible obstacles |
+| Setting | Main lesson | Current obstacles |
 | --- | --- | --- |
-| Backyard | Aim, throw, follow and retrieve. | Low garden edging, boxes and wide gaps between props. |
-| Park | Choose useful landing areas and chase routes. | Benches, roots, hedges and clearly marked forks. |
-| Woodland trail | Read slopes, turns and mixed surfaces. | Fallen logs, muddy patches and winding paths. |
+| Backyard | Aim, throw, follow and retrieve. | Striped hurdles, garden crates and mud. |
+| Park | Choose useful landing areas and chase routes. | Benches, hurdles, a dividing hedge and clearly marked forks. |
+| Woodland trail | Read slopes, turns and mixed surfaces. | Fallen logs, timber stacks and muddy patches. |
+
+Woodland's ground meshes and collision heights use the same terrain profile.
+Balls bounce against slope normals and roll under projected gravity; stone
+allows downhill acceleration, while soft ground can hold a resting ball.
+Characters follow the ground, but jumps remain world-space arcs. Fetching,
+mud and retrieval use height above terrain rather than height above zero.
 
 Low obstacles invite jumping; blocked sections invite lateral dodges.
 Muddy or rough ground can cost momentum, while a well-placed jump or a clean
@@ -122,12 +133,14 @@ brief, understandable stumble rather than an unexplained physics launch.
 
 Each short level ends when the player retrieves the ball. A clearly marked
 play-area exit gives the chase a limit: if Baloo reaches it first, the attempt
-ends with a retry. Exact lengths, speeds and catch windows remain untuned.
+ends with a retry. Prototype lengths, speeds and catch windows remain open
+to playtesting.
 
 ## Controls
 
-These are proposed mappings, not working controls or a promise of platform
-support. Forward running is automatic during the chase; aiming happens while
+These mappings describe the implemented control direction, not a promise of
+tested physical devices or exports. See README for the complete current
+bindings. Forward running is automatic during the chase; aiming happens while
 the player is safely stopped.
 
 | Action | Keyboard / mouse | Gamepad | Touch |
@@ -139,7 +152,7 @@ the player is safely stopped.
 | Retrieve | E | West face button | Retrieve button |
 | Pause | Escape | Menu / Start | Pause button |
 
-The backyard slice uses **free lateral steering**, selected for the first
+All courses use **free lateral steering**, selected for the first
 implementation, while preserving the auto-run, jump-and-dodge premise.
 
 Aim and chase inputs need distinct contexts. Pausing, restarting or changing
@@ -161,7 +174,7 @@ Favor readable movement over camera spectacle. Reduced-motion options should
 remove shake, head bob and speed-related field-of-view effects. Important
 information should use shapes, prompts and animation as well as color.
 
-The initial HUD only needs throw power while aiming, then the dog gap,
+The HUD shows throw power and the optional course Gold target while aiming, then the dog gap,
 relevant obstacle cues and the Retrieve prompt during the chase. Detailed
 scores can wait for the result screen.
 
@@ -170,18 +183,35 @@ scores can wait for the result screen.
 **The primary goal is getting the ball back.** Completion should matter more
 than chasing a complicated points formula.
 
-Proposed short-level rewards are a clear result, a best recovery time and
-optional medals for clean play. Chase time would run from the auto-run start
-to retrieval, excluding aiming and pauses so players can plan their throw.
-Exact scoring weights and medal thresholds are deliberately undecided.
+Short levels now award **Bronze for recovery**, **Silver for recovery with zero
+stumbles**, and **Gold for a clean recovery within the course's time target**.
+Chase time runs from the auto-run start to retrieval, excluding aiming,
+fetching, the countdown and pauses so players can plan their throw.
+
+Initial Gold targets are 5.50 seconds in Backyard, 6.50 in Park and 6.00 in
+Woodland. These are provisional values informed by fixed-step throw/chase
+simulations; physical-device playtesting should guide later tuning.
+Deadlines are inclusive, with only a tiny floating-point tolerance, not an
+extra simulation tick.
+
+Each course stores its fastest time and highest earned medal independently.
+A slower clean run can improve a medal; neither later mistakes nor retuning
+may remove a saved medal. Legacy times prove Bronze, not historical clean
+runs. Results distinguish this run's medal from saved progress, compare the
+time with the previous record, and explain the next goal. Write failures
+must never appear as successfully saved personal bests or medal upgrades.
 
 Do not award so much for throw distance that maximum power becomes the only
 sensible choice. Better throws should pay off through useful landings and
 better chases, not an unrelated bonus.
 
-Clearing a level could unlock the next course, while medals provide optional
-replay goals rather than blocking progress. Cosmetic collars or ball looks
-are possible later rewards, with no speed or physics advantage.
+Clearing the backyard unlocks the park, and clearing the park unlocks woodland.
+The shared course picker explains each lock; results offer the next available
+course. Retrying preserves the selected course. Existing backyard-only and
+two-course saves keep their records and completion credit. Medals are optional
+replay goals, not progression gates.
+Cosmetic collars or ball looks are possible later rewards, with no speed or
+physics advantage.
 
 The proposed retry model is immediate and unrestricted: no consumable lives
 or waiting period. Results should explain whether the ball was recovered,
@@ -227,6 +257,10 @@ different frame rates and reproducible seeded sections. Visual checks must
 also confirm that the camera gives enough warning before required actions.
 
 Run instructions and validation commands are in [README.md](README.md).
-The backyard's throw limits, free steering, 88-metre course and initial bindings
-are implemented prototype choices, not final tuning. Larger-scale progression,
-scoring thresholds and additional courses remain open design decisions.
+The throw limits, free steering, 88-metre backyard, 112-metre park, 132-metre
+woodland trail and initial bindings are implemented prototype choices, not
+final tuning. The park's meadow and paved routes split around the hedge and
+rejoin before the final hurdle. Woodland adds three hills, jumpable logs and
+timber dodges. All retain two authored sniff opportunities without
+rubber-banding. Additional teaching, medal thresholds, cosmetics and endless
+sections remain open design decisions.

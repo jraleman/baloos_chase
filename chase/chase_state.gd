@@ -18,7 +18,8 @@ var chase_time := 0.0
 var player := Vector3.ZERO
 var dog := Vector3(1.4, 0, -2.8)
 var dog_facing := Vector3.BACK
-var ball := Ball.new()
+var course: Course
+var ball: Ball
 var pickup := Vector3.ZERO
 var route_side := -1.0
 var aim_yaw := -0.045
@@ -40,6 +41,11 @@ var _player_y_speed := 0.0
 var _dog_y_speed := 0.0
 var _jump_pending := false
 var _retrieve_pending := false
+
+
+func _init(course_id := "backyard") -> void:
+	course = Course.new(course_id)
+	ball = Ball.new(course)
 
 
 func set_aim(yaw: float, elevation: float) -> void:
@@ -117,10 +123,16 @@ func _fetch() -> void:
 		return
 	var target := Vector3(ball.position.x, 0, ball.position.z)
 	var previous := dog
-	dog = dog.move_toward(target, 13.5 * STEP)
-	dog.x = clampf(dog.x, -4.15, 4.15)
+	dog = Vector3(dog.x, 0, dog.z).move_toward(target, 13.5 * STEP)
+	dog.x = clampf(dog.x, -course.half_width + 0.65, course.half_width - 0.65)
+	dog.y = course.terrain_height(dog)
+	target.y = course.terrain_height(target)
 	_face_movement(previous)
-	if ball.touched_ground and ball.position.y < 0.85 and dog.distance_to(target) < 0.8:
+	if (
+		ball.touched_ground
+		and course.height_above_ground(ball.position) < 0.85
+		and dog.distance_to(target) < 0.8
+	):
 		pickup = dog
 		route_side = -1.0 if ball.position.x < 0.5 else 1.0
 		_change_phase(Phase.READY)
@@ -131,47 +143,75 @@ func _fetch() -> void:
 
 func _chase(steering: float) -> void:
 	chase_time += STEP
+	var previous := player
+	var grounded := course.height_above_ground(player) < 0.01 and _player_y_speed <= 0.0
 	stumble_left = maxf(0.0, stumble_left - STEP)
-	if _jump_pending and player.y < 0.01 and stumble_left <= 0.0:
+	if _jump_pending and grounded and stumble_left <= 0.0:
 		_player_y_speed = 7.6
+		grounded = false
 		jumps += 1
 		_event("jump")
 	_lateral_speed = move_toward(_lateral_speed, steering * 5.2, 23.0 * STEP)
 	player.x = clampf(
 		player.x + _lateral_speed * STEP,
-		-Course.HALF_WIDTH + Course.PLAYER_RADIUS,
-		Course.HALF_WIDTH - Course.PLAYER_RADIUS
+		-course.half_width + Course.PLAYER_RADIUS,
+		course.half_width - Course.PLAYER_RADIUS
 	)
 	var speed := RUN_SPEED
 	if stumble_left > 0.0:
 		speed = 2.7
-	elif Course.on_mud(player) and player.y < 0.15:
+	elif course.on_mud(player) and course.height_above_ground(player) < 0.15:
 		speed = 4.4
-	player.z = maxf(-Course.EXIT_DISTANCE + 0.4, player.z - speed * STEP)
-	_player_y_speed -= Ball.GRAVITY * STEP
-	player.y = maxf(0.0, player.y + _player_y_speed * STEP)
-	if player.y <= 0.0:
-		_player_y_speed = 0.0
-	for obstacle in Course.OBSTACLES:
+	player.z = maxf(-course.exit_distance + 0.4, player.z - speed * STEP)
+	var floor_y := course.terrain_height(player)
+	if grounded:
+		player.y = floor_y
+	else:
+		_player_y_speed -= Ball.GRAVITY * STEP
+		player.y = maxf(floor_y, player.y + _player_y_speed * STEP)
+		if player.y <= floor_y:
+			_player_y_speed = 0.0
+	for obstacle in course.obstacles:
+		if not Course.overlaps(player, obstacle, Course.PLAYER_RADIUS):
+			continue
+		if obstacle["kind"] == "hedge":
+			_block_hedge(previous, obstacle)
 		var id: String = obstacle["id"]
-		if not hit_obstacles.has(id) and Course.overlaps(player, obstacle, Course.PLAYER_RADIUS):
+		if not hit_obstacles.has(id):
 			hit_obstacles[id] = true
 			stumbles += 1
 			stumble_left = 0.85
 			_event("stumble")
+	if grounded:
+		player.y = course.terrain_height(player)
 	_run_dog()
 	if _retrieve_pending and can_retrieve():
 		_change_phase(Phase.WON)
 		reason = "Ball recovered!"
 		_event("retrieve")
-	elif -dog.z >= Course.EXIT_DISTANCE:
-		lose("Baloo reached the garden gate first. Jump cleanly and catch him while he sniffs.")
+	elif -dog.z >= course.exit_distance:
+		lose(
+			(
+				"Baloo reached the %s first. Jump cleanly and catch him while he sniffs."
+				% course.gate_name
+			)
+		)
+
+
+func _block_hedge(previous: Vector3, obstacle: Dictionary) -> void:
+	var lateral := Vector3(player.x, player.y, previous.z)
+	if Course.overlaps(lateral, obstacle, Course.PLAYER_RADIUS):
+		player.x = previous.x
+		_lateral_speed = 0.0
+	if Course.overlaps(player, obstacle, Course.PLAYER_RADIUS):
+		player.z = previous.z
 
 
 func _run_dog() -> void:
 	var distance := -dog.z
-	for index in Course.SNIFF_SPOTS.size():
-		if distance >= Course.SNIFF_SPOTS[index] and not sniffed_spots.has(index):
+	var grounded := course.height_above_ground(dog) < 0.01 and _dog_y_speed <= 0.0
+	for index in course.sniff_spots.size():
+		if distance >= course.sniff_spots[index] and not sniffed_spots.has(index):
 			sniffed_spots[index] = true
 			sniff_left = 0.85 if index == 0 else 1.65
 			_event("sniff")
@@ -179,24 +219,29 @@ func _run_dog() -> void:
 	var speed := 0.65 if sniff_left > 0.0 else DOG_SPEED
 	var previous := dog
 	dog.z -= speed * STEP
-	dog.x = move_toward(dog.x, Course.route_x(-dog.z + 0.6, pickup, route_side), 3.8 * STEP)
-	for obstacle in Course.OBSTACLES:
-		if obstacle["kind"] != "hurdle":
+	dog.x = move_toward(dog.x, course.route_x(-dog.z + 0.6, pickup, route_side), 3.8 * STEP)
+	for obstacle in course.obstacles:
+		if not Course.is_jumpable(obstacle):
 			continue
 		var ahead := -Vector3(obstacle["position"]).z - distance
 		var box := Course.bounds(obstacle)
 		if (
 			ahead > 0.0
 			and ahead < 2.1
-			and dog.y <= 0.01
+			and grounded
 			and dog.x > box.position.x - 0.35
 			and dog.x < box.end.x + 0.35
 		):
 			_dog_y_speed = 6.7
-	_dog_y_speed -= Ball.GRAVITY * STEP
-	dog.y = maxf(0.0, dog.y + _dog_y_speed * STEP)
-	if dog.y <= 0.0:
-		_dog_y_speed = 0.0
+			grounded = false
+	var floor_y := course.terrain_height(dog)
+	if grounded:
+		dog.y = floor_y
+	else:
+		_dog_y_speed -= Ball.GRAVITY * STEP
+		dog.y = maxf(floor_y, dog.y + _dog_y_speed * STEP)
+		if dog.y <= floor_y:
+			_dog_y_speed = 0.0
 	_face_movement(previous)
 
 
@@ -212,9 +257,10 @@ func can_retrieve() -> bool:
 		phase == Phase.CHASE
 		and chase_time > 0.7
 		and gap() <= CATCH_DISTANCE
-		and player.y < 0.65
-		and dog.y < 0.65
+		and course.height_above_ground(player) < 0.65
+		and course.height_above_ground(dog) < 0.65
 		and stumble_left <= 0.0
+		and course.clear_retrieval_path(player, dog)
 	)
 
 
@@ -243,7 +289,7 @@ func _event(message: String) -> void:
 
 
 func trajectory() -> PackedVector3Array:
-	var trial := Ball.new()
+	var trial := Ball.new(course)
 	trial.launch(THROW_ORIGIN, aim_yaw, aim_pitch, power)
 	var points := PackedVector3Array([trial.position])
 	for tick in 600:

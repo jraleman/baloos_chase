@@ -10,6 +10,11 @@ var first_impact := Vector3.INF
 var touched_ground := false
 var resting := false
 var bounces := 0
+var course: Course
+
+
+func _init(selected_course: Course = null) -> void:
+	course = selected_course if selected_course != null else Course.new()
 
 
 func launch(origin: Vector3, yaw: float, elevation: float, power: float) -> void:
@@ -29,28 +34,38 @@ func step(delta: float) -> void:
 		return
 	velocity.y -= GRAVITY * delta
 	position += velocity * delta
-	var floor_y := Course.floor_height(position) + RADIUS
+	var normal := course.floor_normal(position)
+	var floor_y := course.floor_height(position) + RADIUS / normal.y
 	if position.y <= floor_y:
 		position.y = floor_y
 		if first_impact == Vector3.INF:
 			first_impact = position
 		touched_ground = true
-		var paving := Course.on_paving(position)
-		if velocity.y < -1.2:
-			velocity.y *= -0.62 if paving else -0.37
-			velocity.x *= 0.94 if paving else 0.77
-			velocity.z *= 0.94 if paving else 0.77
+		var paving := course.on_paving(position)
+		var normal_speed := velocity.dot(normal)
+		var tangent := velocity - normal * normal_speed
+		if normal_speed < -1.2:
+			normal_speed *= -0.62 if paving else -0.37
+			tangent *= 0.94 if paving else 0.77
 			bounces += 1
 		else:
-			velocity.y = 0.0
-		var horizontal := Vector2(velocity.x, velocity.z)
-		horizontal = horizontal.move_toward(Vector2.ZERO, (1.8 if paving else 5.5) * delta)
-		velocity.x = horizontal.x
-		velocity.z = horizontal.y
-	_collide_box(Course.bounds(Course.BANK_BOARD))
-	for obstacle in Course.OBSTACLES:
+			normal_speed = 0.0
+		tangent = tangent.move_toward(Vector3.ZERO, (1.8 if paving else 5.5) * delta)
+		velocity = tangent + normal * normal_speed
+	_collide_box(Course.bounds(course.bank_board))
+	for obstacle in course.obstacles:
 		_collide_box(Course.bounds(obstacle))
-	if touched_ground and position.y <= floor_y + 0.001 and velocity.length() < 0.18:
+	normal = course.floor_normal(position)
+	floor_y = course.floor_height(position) + RADIUS / normal.y
+	var downhill_acceleration := (Vector3.DOWN * GRAVITY).slide(normal).length()
+	var friction := 1.8 if course.on_paving(position) else 5.5
+	# A slow ball cannot sleep on a slope that overcomes its surface friction.
+	if (
+		touched_ground
+		and position.y <= floor_y + 0.001
+		and velocity.length() < 0.18
+		and downhill_acceleration <= friction
+	):
 		velocity = Vector3.ZERO
 		resting = true
 
@@ -88,8 +103,8 @@ func _collide_box(box: AABB) -> void:
 
 func outside_lawn() -> bool:
 	return (
-		absf(position.x) > Course.HALF_WIDTH
+		absf(position.x) > course.half_width
 		or position.z > 4.0
-		or position.z < -Course.FETCH_LIMIT
+		or position.z < -course.fetch_limit
 		or position.y < -2.0
 	)

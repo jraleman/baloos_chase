@@ -3,9 +3,10 @@
 A physics-based game of fetch with a twist: throw a ball to a dog, then chase
 the dog to retrieve it. The dog gets the ball; you do the fetching.
 
-**Playable backyard slice:** one complete 3D level with free lateral steering,
-keyboard/mouse, gamepad and independent multitouch controls. Park, woodland,
-progression and endless mode remain future work.
+**Three playable 3D courses:** the backyard, park and woodland trail, with
+completion-based unlocks, free lateral steering, keyboard/mouse, gamepad and
+independent multitouch controls, per-course medals and personal-best feedback.
+Cosmetics and endless mode remain future work.
 
 ## The game
 
@@ -14,22 +15,83 @@ The loop is **throw, chase, retrieve, repeat**:
 1. Aim and throw the ball.
 2. Let Baloo grab it.
 3. Chase him, jumping and dodging obstacles.
-4. Retrieve the ball before the garden gate, then throw again.
+4. Retrieve the ball before the course gate, then throw again.
 
 The ball flies, bounces and rolls. Its actual pickup position sets Baloo's
 head start and route into the course. Grass slows the ball; paving carries it
 farther. A dotted trajectory predicts the **first collision**, not the final
 resting place. Off-lawn throws produce an explained retry.
 
-The chase starts after a short countdown. Jump striped hurdles, steer around
-crates and avoid muddy ground. Baloo follows a fixed, obstacle-aware route
-and takes two visible sniff breaks; he never teleports or scales his speed to
-the player. Get within the marked catch window and retrieve the ball.
+The chase starts after a short countdown. Jump striped hurdles or logs, steer
+around crates, benches or timber stacks and avoid muddy ground. Baloo follows
+a fixed, obstacle-aware route and takes two visible sniff breaks; he never
+teleports or scales his speed to the player. Get within the marked catch window
+and retrieve the ball.
+
+## Courses and progression
+
+| Course | Unlock | Challenge |
+| --- | --- | --- |
+| The Backyard | Available immediately | An 88-metre introduction to throwing, hurdles, crates and sniff breaks. |
+| The Park | Recover the ball in The Backyard | A 112-metre course with a meadow fork, a paved fork, benches, mud and a shared final stretch. |
+| The Woodland Trail | Recover the ball in The Park | A 132-metre trail with real hills, jumpable logs, timber stacks, mud and pinecone sniff spots. |
+
+In the park, the ball's **actual pickup side** chooses Baloo's fork: left for
+the meadow, right for paving. The HUD announces his route before the chase.
+Follow his side of the central hedge; it blocks running through the middle
+and retrieving through it. A collision costs one stumble, but steering away
+lets you continue. Ordinary props still tip out of the way after a stumble.
+
+Woodland introduces three rolling hills and a stone fetching path. Slopes
+change the bounce and rolling direction: a weak uphill roll on stone can
+reverse and roll back, while soft ground grips. Jump the cream-striped logs,
+weave past timber and use the two marked sniff breaks to close the gap.
+
+The shared setup screen lists all three courses and explains their locks.
+A backyard recovery offers **Next: The Park**; a park recovery offers
+**Next: The Woodland Trail**. The final course has no Next action.
+**Throw again** and the retry binding keep the current course; **Choose course**
+returns to the shared picker. Completion, not a medal or a time threshold,
+opens the next course.
+On short screens, results scroll rather than shrink the action buttons;
+keyboard/gamepad focus brings the selected action into view.
 
 Recovery time excludes aiming, fetching, the countdown and pauses. The shared
 host supplies settings, pause, results, achievements and unlimited retries.
-Successful best times are stored in `user://baloos_chase.cfg`, registered with
-the host's save/backup manager.
+Each course saves its fastest recovery and highest medal in `user://baloos_chase.cfg`,
+registered with the host's save/backup manager. Completion achievements persist
+course unlocks. Old backyard-only and two-course saves remain valid; loading
+gameplay also restores their unlock credit if the matching achievement is
+missing. Failing or abandoning an attempt never awards a completion.
+
+## Medals and results
+
+| Medal | Requirement |
+| --- | --- |
+| Bronze | Recover the ball, with any number of stumbles. |
+| Silver | Recover with zero stumbles. |
+| Gold | Recover with zero stumbles at or before the course's Gold target. |
+
+The initial Gold targets are **5.50 seconds for Backyard, 6.50 for Park and
+6.00 for Woodland**. The aiming HUD shows the current course's optional target
+without replacing its throwing instructions. Gentle throws remain a valid
+strategy; there is no minimum throw distance or full-course requirement.
+Targets live in `chase\course.gd` and were chosen from 54 fixed-step simulations
+covering different powers, arcs and pickup sides. They are provisional, not
+physical-device playtested balance.
+
+Results show this run's medal and stumble/jump counts, the best saved medal,
+and whether the time is a first record, a new personal best, tied or slower.
+They also suggest how to reach the next medal. The detailed report includes
+the medal and record comparison.
+
+Time and medals improve independently: a slower clean run can upgrade a medal,
+and a faster stumble run cannot downgrade one. Saved Gold remains Gold if
+targets are later retuned. Each course section stores `best_time` and a numeric
+`best_medal` (1 = Bronze, 2 = Silver, 3 = Gold).
+Legacy times imply Bronze only; they cannot prove a clean run. Invalid metadata
+protects the existing save from overwrites. Failed writes are reported without
+claiming the new medal or time was saved.
 
 ## Running it
 
@@ -77,8 +139,8 @@ separate ownership, so steering, jumping and retrieving can be combined.
 
 ## Art and implementation
 
-Baloo and the backyard are original procedural low-poly models, with no asset
-downloads or Blender dependency. Baloo's dark head, white blaze and muzzle,
+Baloo and all three courses are original procedural low-poly models, with no
+asset downloads or Blender dependency. Baloo's dark head, white blaze and muzzle,
 speckled white legs, upright ears and red harness are based on the supplied
 `baloo.jpeg`. The photo is a modeling reference, not a runtime texture.
 Gameplay sounds are synthesized locally.
@@ -88,17 +150,23 @@ Gameplay sounds are synthesized locally.
 | `game.gd`, `options.gd` | Host manifest, theme, control bindings and settings |
 | `gameplay.gd`, `gameplay.tscn` | Shared-shell integration and round lifecycle |
 | `chase\chase_state.gd` | Node-free, fixed 120 Hz throw/fetch/chase/retrieval rules |
-| `chase\ball_physics.gd` | Gravity, bounce, rolling friction and sphere/box collisions |
-| `chase\course.gd` | Shared collision geometry, surfaces, route and course limits |
+| `chase\ball_physics.gd` | Slope-aware gravity, bounce, rolling friction and sphere/box collisions |
+| `chase\course.gd` | Per-course terrain, collision geometry, surfaces, routes, limits and Gold targets |
+| `chase\terrain_mesh.gd` | Ground and surface meshes built from the same terrain profile |
+| `chase\medals.gd` | Medal evaluation, stable saved tiers and next-goal feedback |
+| `chase\records.gd` | Independent course times/medals, legacy compatibility and write rollback |
 | `chase\input_router.gd` | Keyboard, mouse, gamepad and multitouch input contexts |
-| `chase\backyard_view.gd`, `chase\baloo_model.gd` | Presentation only; no gameplay authority |
-| `ui\chase_hud.gd` | Responsive prompts, trajectory power and touch targets |
+| `chase\*_view.gd`, `chase\baloo_model.gd` | Shared presentation, course-specific scenery and Baloo; no gameplay authority |
+| `ui\chase_hud.gd`, `ui\medal_badge.gd` | Responsive prompts, Gold targets, touch controls and procedural medal badges |
 | `tests\` | Rule, adapter and live-scene regressions |
 
 The ball uses the game's own fixed-step simulation rather than a `RigidBody3D`.
 The preview runs that same integrator, and visible obstacles use the same
 course definitions as collision checks. Camera and animation changes cannot
-change a throw or catch.
+change a throw or catch. Terrain meshes, ball contacts, obstacle placement and
+character footing share the course's height profile and surface normals.
+Jumps use world-space gravity; the camera follows ground elevation, not jump
+height, so hills do not introduce head bob.
 
 ## Validation
 
@@ -108,31 +176,44 @@ Run from this repository, with the shared host present:
 godot --headless --path ..\.. --editor --import
 godot --headless --path ..\.. --script res://games/baloos_chase/tests/model_test.gd -- --game=baloos_chase
 godot --headless --path ..\.. --script res://games/baloos_chase/tests/input_test.gd -- --game=baloos_chase
+godot --headless --path ..\.. --script res://games/baloos_chase/tests/records_test.gd -- --game=baloos_chase
 godot --headless --path ..\.. --script res://games/baloos_chase/tests/scene_test.gd -- --game=baloos_chase
 godot --headless --path ..\.. --script res://tests/game_shell_test.gd -- --game=baloos_chase
 gdformat --check game.gd gameplay.gd options.gd chase ui tests tools
 gdlint game.gd gameplay.gd options.gd chase ui tests tools
 ```
 
-**Use a disposable Godot user profile for scene tests and captures:** they
+**Use a fresh disposable Godot user profile for scene tests and captures:** they
 exercise real saves, achievements and settings. On Windows, point `APPDATA`,
 `HOME` and `XDG_DATA_HOME` at a temporary directory in the validation process.
 When using the Windows GUI executable directly from PowerShell, launch it with
 `Start-Process -NoNewWindow -Wait -PassThru` and check `.ExitCode`; also check
 the output for script errors, which Godot may report with exit code zero.
+The scene suite and capture tool refuse to run over existing Baloo progress.
+The scene suite checks sequential fresh-start locks, migration from both
+backyard-only and two-course saves, medal tiers, record comparisons and save
+failure feedback.
 
-`tools\capture.gd` captures actual gameplay, results, portrait/landscape touch
-layouts and a Baloo close-up. It requires a graphics window:
+`tools\capture.gd` captures all three courses, both park forks, woodland hills
+and obstacles, course-unlock results, portrait/landscape results and touch
+layouts, enlarged-UI course actions and Gold goals, every medal tier, personal
+bests/ties, a missed recovery, detailed results and a Baloo close-up. It earns both unlocks
+through real recoveries and requires a graphics window:
 
 ```powershell
 godot --path ..\.. --script res://games/baloos_chase/tools/capture.gd -- --game=baloos_chase --capture-dir=C:\Temp\baloo-captures
 ```
 
-Automated coverage includes complete runs through all three input adapters,
-preview/flight agreement, surface behavior, out-of-bounds throws, reachability,
-30/60/144 Hz parity, held inputs, live pause/resume, result/retry, best-time
-persistence and non-overlapping touch targets. Desktop Compatibility-renderer
-captures cover 1280x720, 390x844 and 844x390. Physical gamepad/touch hardware and
-browser/mobile exports still require device testing.
+Automated coverage includes all courses and both park forks through all three
+input adapters, preview/flight agreement, surface behavior, out-of-bounds throws,
+uphill reversal and downhill rolling, elevated fetch/jump/retrieval, mesh/contact
+agreement, ground-following cameras, dog-route clearance, hedge blocking,
+30/60/144 Hz parity, held inputs across course changes, live pause/resume,
+result/retry, the shared course picker, completion persistence, legacy and invalid
+saves, independent best times and medals, inclusive Gold deadlines, medal-only
+upgrades, failed-write rollback, device-aware jump prompts and non-overlapping
+touch targets. Desktop Compatibility-renderer captures cover
+1280x720, 390x844 and 844x390. Physical gamepad/touch hardware and browser/mobile
+exports still require device testing.
 
 See [DESIGN.md](DESIGN.md) for the broader design and future milestones.

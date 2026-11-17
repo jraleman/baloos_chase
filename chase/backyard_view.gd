@@ -6,6 +6,7 @@ const State = preload("res://games/baloos_chase/chase/chase_state.gd")
 const Course = preload("res://games/baloos_chase/chase/course.gd")
 const GOLD := Color("ffc866")
 
+var course := Course.new()
 var camera: Camera3D
 var baloo: Node3D
 var runner: Node3D
@@ -21,6 +22,7 @@ var _preview_key := Vector3.INF
 var _time := 0.0
 var _last_phase := -1
 var _phase_time := 0.0
+var _dog_yaw := PI
 
 
 func _ready() -> void:
@@ -139,9 +141,9 @@ func _build_yard() -> void:
 				Vector3(0.1, 0.13, 98),
 				Color("e2cfa5")
 			)
-	var board := Course.BANK_BOARD
+	var board := course.bank_board
 	Toy.box(self, "BankBoard", board["position"], board["size"], Color("c68e5b"))
-	for data in Course.OBSTACLES:
+	for data in course.obstacles:
 		_build_obstacle(data)
 	_sign(Vector3(-3.9, 0, -25), "JUMP", Color("e4a449"))
 	_sign(Vector3(3.8, 0, -40), "GO LEFT", Color("4c9681"))
@@ -202,9 +204,10 @@ func _build_obstacle(data: Dictionary) -> void:
 	root.name = data["id"]
 	var centre: Vector3 = data["position"]
 	var size: Vector3 = data["size"]
-	root.position = Vector3(centre.x, 0, centre.z)
+	root.position = Vector3(centre.x, centre.y - size.y * 0.5, centre.z)
 	add_child(root)
-	obstacles[data["id"]] = root
+	if data["kind"] != "hedge":
+		obstacles[data["id"]] = root
 	if data["kind"] == "hurdle":
 		Toy.box(
 			root,
@@ -229,6 +232,61 @@ func _build_obstacle(data: Dictionary) -> void:
 				Vector3(side * (size.x * 0.5 - 0.2), size.y * 0.5, 0),
 				Vector3(0.16, size.y, size.z),
 				Color("597d60")
+			)
+	elif data["kind"] == "log":
+		_log(root, Vector3(0, size.y * 0.5, 0), size.x, size.y)
+		for x in [-size.x * 0.35, 0.0, size.x * 0.35]:
+			var band := Toy.cylinder(
+				root,
+				"JumpBand",
+				Vector3(x, size.y * 0.5, 0),
+				size.y * 0.5 + 0.002,
+				0.22,
+				Color("fff0cf")
+			)
+			band.rotation.z = PI / 2.0
+	elif data["kind"] == "timber":
+		for layer in 3:
+			for row in 2:
+				_log(
+					root,
+					Vector3(0, size.y * (layer + 0.5) / 3.0, size.z * (row - 0.5) * 0.5),
+					size.x,
+					size.y / 3.0
+				)
+	elif data["kind"] == "bench":
+		Toy.box(root, "Seat", Vector3(0, 0.6, 0), Vector3(size.x, 0.16, size.z), Color("cda76b"))
+		Toy.box(
+			root,
+			"Back",
+			Vector3(0, size.y - 0.32, -size.z * 0.43),
+			Vector3(size.x, 0.64, size.z * 0.14),
+			Color("e1bd7c")
+		)
+		for side in [-1, 1]:
+			Toy.box(
+				root,
+				"BenchLeg",
+				Vector3(side * (size.x * 0.5 - 0.22), 0.3, 0),
+				Vector3(0.18, 0.6, size.z * 0.85),
+				Color("3d7060")
+			)
+	elif data["kind"] == "hedge":
+		Toy.box(root, "Planter", Vector3(0, 0.2, 0), Vector3(size.x, 0.4, size.z), Color("c0ae86"))
+		Toy.box(
+			root,
+			"Hedge",
+			Vector3(0, (size.y + 0.4) * 0.5, 0),
+			Vector3(size.x, size.y - 0.4, size.z),
+			Color("467951")
+		)
+		for distance in range(1, int(size.z), 2):
+			Toy.box(
+				root,
+				"LeafBand",
+				Vector3(0, size.y - 0.2, -size.z * 0.5 + distance),
+				Vector3(size.x, 0.4, 0.7),
+				Color("6a9857")
 			)
 	else:
 		var count := maxi(2, roundi(size.x / 1.25))
@@ -258,6 +316,21 @@ func _build_obstacle(data: Dictionary) -> void:
 				Color("e4ba78")
 			)
 			brace.rotation.z = -0.45
+
+
+func _log(parent: Node3D, position: Vector3, width: float, diameter: float) -> void:
+	var trunk := Toy.cylinder(parent, "Bark", position, diameter * 0.5, width, Color("795c43"))
+	trunk.rotation.z = PI / 2.0
+	for side in [-1, 1]:
+		var cut := Toy.cylinder(
+			parent,
+			"CutEnd",
+			position + Vector3(side * (width * 0.5 - 0.008), 0, 0),
+			diameter * 0.44,
+			0.02,
+			Color("d6b77c")
+		)
+		cut.rotation.z = PI / 2.0
 
 
 func _tree(position: Vector3, size: float, palette: int) -> void:
@@ -417,9 +490,8 @@ func present(state: RefCounted, delta: float, reduced_motion: bool, snap := fals
 		or (state.phase == State.Phase.READY and state.phase_time < 0.9)
 	):
 		facing = PI
-	baloo.rotation.y = (
-		facing if snap else lerp_angle(baloo.rotation.y, facing, minf(delta * 9.0, 1.0))
-	)
+	_dog_yaw = facing if snap else lerp_angle(_dog_yaw, facing, minf(delta * 9.0, 1.0))
+	baloo.basis = _actor_basis(state.dog, _dog_yaw)
 	baloo.pose(_time, running and not sniffing, sniffing, reduced_motion)
 	var chasing: bool = state.phase == State.Phase.CHASE
 	for index in runner_legs.size():
@@ -432,7 +504,8 @@ func present(state: RefCounted, delta: float, reduced_motion: bool, snap := fals
 			runner_arms[index].rotation.z = 0.0
 	if state.phase == State.Phase.FETCH and state.phase_time < 0.3:
 		runner_arms[1].rotation.x = 2.5 - state.phase_time * 7
-	runner.rotation.z = -0.13 if state.stumble_left > 0 else 0.0
+	runner.basis = _actor_basis(state.player, 0.0)
+	runner.rotate_object_local(Vector3.BACK, -0.13 if state.stumble_left > 0 else 0.0)
 	match state.phase:
 		State.Phase.AIM:
 			ball.position = State.THROW_ORIGIN
@@ -465,17 +538,26 @@ func present(state: RefCounted, delta: float, reduced_motion: bool, snap := fals
 	var anchor: Vector3 = Vector3.ZERO if aiming else state.player
 	var desired := Vector3(
 		anchor.x * 0.42 + (1.7 if aiming else 0.4),
-		6.4 if portrait else 4.4,
+		course.terrain_height(anchor) + (6.4 if portrait else 4.4),
 		anchor.z + (12.0 if portrait else 8.3)
 	)
 	camera.fov = 77.0 if portrait else 62.0
 	var target := Vector3(anchor.x * 0.28, 0.65, anchor.z - (4.0 if portrait else 6.0))
+	target.y += course.terrain_height(target)
 	camera.position = (
 		desired
 		if snap or reduced_motion
 		else camera.position.lerp(desired, 1.0 - exp(-delta * 9.0))
 	)
 	camera.look_at(target)
+
+
+func _actor_basis(position: Vector3, yaw: float) -> Basis:
+	var up := Vector3.UP
+	if course.height_above_ground(position) < 0.1:
+		up = course.floor_normal(position)
+	var forward := Vector3.FORWARD.rotated(Vector3.UP, yaw).slide(up).normalized()
+	return Basis.looking_at(forward, up)
 
 
 func _update_preview(state: RefCounted) -> void:
@@ -496,7 +578,8 @@ func _update_preview(state: RefCounted) -> void:
 		if index < points.size():
 			dots[index].position = points[index]
 	var last := points[-1]
-	var valid := absf(last.x) < Course.HALF_WIDTH and -last.z < Course.FETCH_LIMIT
-	landing.position = Vector3(last.x, Course.floor_height(last) + 0.07, last.z)
+	var valid := absf(last.x) < course.half_width and -last.z < course.fetch_limit
+	landing.position = Vector3(last.x, course.floor_height(last) + 0.07, last.z)
+	landing.basis = Basis(Quaternion(Vector3.UP, course.floor_normal(last)))
 	landing_label.text = "FIRST BOUNCE" if valid else "OUT OF BOUNDS"
 	landing_label.modulate = GOLD if valid else Color("ff9c86")

@@ -22,15 +22,31 @@ static func manifest() -> GameManifest:
 			"id": "backyard",
 			"title": "The Backyard",
 			"description": "One sunny lawn, one mischievous dog, one ball to get back.",
-		}
+		},
+		{
+			"id": "park",
+			"title": "The Park",
+			"description": "A meadow fork, a paved loop, and a dog with his own ideas.",
+			"requires_achievement": "baloo_first_fetch",
+			"locked_description": "Retrieve the ball in The Backyard to open The Park.",
+		},
+		{
+			"id": "woodland",
+			"title": "The Woodland Trail",
+			"description": "Rolling hills, fallen logs, and plenty of interesting pinecones.",
+			"requires_achievement": "baloo_park_fetch",
+			"locked_description": "Retrieve the ball in The Park to open The Woodland Trail.",
+		},
 	]
 	game.copy = {
-		"single_player_description": "Throw, chase, retrieve. A short backyard adventure.",
+		"level_label": "Course",
+		"single_player_description": "Throw, chase, retrieve. Three short outdoor adventures.",
 		"solo_confirm_title": "A very good dog. A very bad fetch partner.",
 		"solo_confirm_description":
 		(
 			"Aim for the open lawn. Baloo fetches the real bouncing ball, then plays "
-			+ "keep-away. Run him down before he reaches the garden gate."
+			+ "keep-away. Run him down before he reaches the gate. "
+			+ "Recover the ball to open the park, then the woodland trail."
 		),
 		"player_one_control_description": "Aim and throw, then steer, jump and retrieve.",
 		"instructions_headline": "The dog gets the ball. You do the fetching.",
@@ -41,15 +57,26 @@ static func manifest() -> GameManifest:
 			+ "Grass slows the ball; the stone path lets it roll farther. "
 			+ "A gentle throw gives Baloo a smaller head start.\n"
 			+ "After the countdown you run automatically. Steer freely, jump the "
-			+ "striped hurdles, and go around crates. Mud slows grounded runners.\n"
-			+ "Baloo stops to sniff at the flower signs. Close the gap and press "
-			+ "Retrieve when the prompt appears. Get the ball back before the gate!"
+			+ "striped hurdles or logs, and go around tall props. Mud slows grounded runners.\n"
+			+ "Baloo stops at the sniff signs. Close the gap and press "
+			+ "Retrieve when the prompt appears. Get the ball back before the gate!\n"
+			+ "The Park unlocks after a backyard recovery. A left-lawn pickup sends "
+			+ "Baloo through the meadow; a right-lawn pickup takes the paved fork. "
+			+ "Follow his side of the hedge, jump the rails and dodge the benches.\n"
+			+ "The Woodland Trail opens after a park recovery. Hills redirect the ball: "
+			+ "stone lets it roll downhill, while soft ground grips. Jump marked logs "
+			+ "and steer around timber stacks and muddy stretches.\n"
+			+ "Each course awards Bronze for a recovery, Silver for zero stumbles, "
+			+ "and Gold for a clean recovery within its time target. "
+			+ "The optional Gold target appears before your throw."
 		),
 		"instructions_demo_prompt": "THROW. CHASE. GOOD DOG!",
 		"instructions_solo_summary":
 		(
 			"One throw and one chase. Recovery time excludes aiming and pauses. "
-			+ "Retries are unlimited; your fastest successful recovery is saved."
+			+ "Retries are unlimited; each course saves its fastest recovery and highest medal "
+			+ "independently. Any recovery unlocks the next course; medals are optional. "
+			+ "Throw again replays the same course; Choose course returns to setup."
 		),
 		"instructions_player_one_controls":
 		(
@@ -66,22 +93,34 @@ static func manifest() -> GameManifest:
 	game.save_files = [
 		{
 			"path": "user://baloos_chase.cfg",
-			"title": "Backyard best time",
-			"description": "Fastest successful ball recovery, excluding aiming and pauses.",
+			"title": "Course records and medals",
+			"description": "Fastest recoveries and highest medals for all three courses.",
 		}
 	]
 	game.achievements = {
 		"baloo_first_fetch":
 		{
 			"title": "Who's Fetching Now?",
-			"description": "Retrieve the ball from Baloo.",
+			"description": "Retrieve the ball in The Backyard and unlock The Park.",
 			"badge": "BALL",
 		},
 		"baloo_clean_fetch":
 		{
 			"title": "Pawsitively Smooth",
-			"description": "Retrieve the ball without stumbling over a garden obstacle.",
+			"description": "Retrieve the ball without stumbling over an obstacle.",
 			"badge": "CLEAN",
+		},
+		"baloo_park_fetch":
+		{
+			"title": "A Walk in the Park",
+			"description": "Retrieve the ball in The Park and unlock The Woodland Trail.",
+			"badge": "PARK",
+		},
+		"baloo_woodland_fetch":
+		{
+			"title": "Into the Woods",
+			"description": "Retrieve the ball from Baloo on The Woodland Trail.",
+			"badge": "TRAIL",
 		},
 	}
 	game.theme = _theme()
@@ -91,7 +130,7 @@ static func manifest() -> GameManifest:
 			"heading": "Original models and sound",
 			"lines":
 			[
-				"Procedural low-poly backyard, characters and synthesized gameplay cues.",
+				"Procedural low-poly courses, characters and synthesized gameplay cues.",
 				"Baloo's markings, upright ears and red harness reference the supplied baloo.jpeg.",
 			]
 		},

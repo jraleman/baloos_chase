@@ -207,47 +207,60 @@ func _test_gamepad() -> void:
 
 func _test_three_complete_input_runs() -> void:
 	for scheme in ["keyboard", "gamepad", "touch"]:
-		var state := State.new()
-		var input := router(state)
-		match scheme:
-			"keyboard":
-				input.handle(key(KEY_F, true))
-			"gamepad":
-				input.handle(axis(JOY_AXIS_TRIGGER_RIGHT, 1))
-			"touch":
-				input.handle(touch(9, Vector2(740, 530), true))
-		for frame in 64:
-			tick(state, input)
-		match scheme:
-			"keyboard":
-				input.handle(key(KEY_F, false))
-			"gamepad":
-				input.handle(axis(JOY_AXIS_TRIGGER_RIGHT, 0))
-			"touch":
-				input.handle(touch(9, Vector2(740, 530), false))
-		for frame in 3600:
-			if state.phase == State.Phase.CHASE:
-				var target := Course.route_x(-state.player.z + 2.0, state.pickup, state.route_side)
-				if state.gap() < 5.0:
-					target = state.dog.x
-				var direction := (
-					0
-					if absf(target - state.player.x) < 0.16
-					else (1 if target > state.player.x else -1)
-				)
-				var jump := false
-				for obstacle in Course.OBSTACLES:
-					var ahead: float = -Vector3(obstacle["position"]).z + state.player.z
-					if obstacle["kind"] == "hurdle" and ahead > 2.6 and ahead < 3.1:
-						jump = true
-				_actions(input, scheme, direction, jump, state.can_retrieve())
-			tick(state, input)
-			if state.phase in [State.Phase.WON, State.Phase.LOST]:
-				break
-		_expect(
-			state.phase == State.Phase.WON,
-			"%s must complete the real throw-to-retrieval loop through its input adapter." % scheme
+		_complete_input_run(scheme, "backyard", -0.045)
+		for course_id in ["park", "woodland"]:
+			for yaw in [-0.08, 0.08]:
+				_complete_input_run(scheme, course_id, yaw)
+
+
+func _complete_input_run(scheme: String, course_id: String, yaw: float) -> void:
+	var state := State.new(course_id)
+	state.set_aim(yaw, deg_to_rad(38))
+	var input := router(state)
+	match scheme:
+		"keyboard":
+			input.handle(key(KEY_F, true))
+		"gamepad":
+			input.handle(axis(JOY_AXIS_TRIGGER_RIGHT, 1))
+		"touch":
+			input.handle(touch(9, Vector2(740, 530), true))
+	for frame in 64:
+		tick(state, input)
+	match scheme:
+		"keyboard":
+			input.handle(key(KEY_F, false))
+		"gamepad":
+			input.handle(axis(JOY_AXIS_TRIGGER_RIGHT, 0))
+		"touch":
+			input.handle(touch(9, Vector2(740, 530), false))
+	for frame in 3600:
+		if state.phase == State.Phase.CHASE:
+			var target: float = state.course.route_x(
+				-state.player.z + 2.0, state.pickup, state.route_side
+			)
+			if state.gap() < 5.0:
+				target = state.dog.x
+			var direction := (
+				0
+				if absf(target - state.player.x) < 0.16
+				else (1 if target > state.player.x else -1)
+			)
+			var jump := false
+			for obstacle: Dictionary in state.course.obstacles:
+				var ahead: float = -Vector3(obstacle["position"]).z + state.player.z
+				if Course.is_jumpable(obstacle) and ahead > 2.6 and ahead < 3.1:
+					jump = true
+			_actions(input, scheme, direction, jump, state.can_retrieve())
+		tick(state, input)
+		if state.phase in [State.Phase.WON, State.Phase.LOST]:
+			break
+	_expect(
+		state.phase == State.Phase.WON,
+		(
+			"%s must recover the %s throw (yaw %.2f) through its input adapter."
+			% [scheme, course_id, yaw]
 		)
+	)
 
 
 func _actions(
