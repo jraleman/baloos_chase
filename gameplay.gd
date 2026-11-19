@@ -25,6 +25,7 @@ var view: Node3D
 var chase_hud: Control
 var _container: SubViewportContainer
 var _viewport_3d: SubViewport
+var _capture_inset := 0.0
 var _result_delay := 0.0
 var _last_event := 0
 var _saved_round := -1
@@ -398,11 +399,18 @@ func _on_game_setting_changed(_key: String, _value: Variant) -> void:
 		_present_hud()
 
 
+func _set_capture_inset(bottom: float) -> void:
+	_capture_inset = maxf(0.0, bottom)
+	_resize()
+
+
 func _resize() -> void:
 	var screen := get_viewport_rect().size
-	_container.size = screen
+	var content := Vector2(screen.x, maxf(1.0, screen.y - _capture_inset))
+	_container.size = content
 	_container.stretch_shrink = maxi(1, floori(screen.x / maxf(get_window().size.x, 1)))
-	chase_hud.size = screen
+	chase_hud.size = content
+	_round_over.position.y = -_capture_inset * 0.5
 	chase_hud.layout_hud()
 	inputs.aim_rect = chase_hud.aim_rect
 	inputs.touch_rects = chase_hud.touch_rects.duplicate()

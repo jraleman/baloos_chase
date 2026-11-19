@@ -251,6 +251,13 @@ Use the shared host's menus, settings, pause and results rather than build
 duplicate systems. Keep physics and gameplay state separate from camera and
 visual effects so presentation changes cannot alter a throw or catch.
 
+The shared instructions screen now includes a captioned, real-input
+three-course walkthrough and an idle poster. It demonstrates ordinary throws,
+jumps, sniff-assisted recoveries, earned course unlocks and medal results.
+Recording reserves caption space without changing the model or normal
+gameplay layout, and uses a fresh disposable save profile. This is onboarding
+coverage, not a substitute for human playtesting or physical-device checks.
+
 Future checks should cover the actual throw-to-retrieval loop, out-of-bounds
 balls, dog reachability, pause/restart, held inputs across phase changes,
 different frame rates and reproducible seeded sections. Visual checks must
@@ -262,5 +269,5 @@ woodland trail and initial bindings are implemented prototype choices, not
 final tuning. The park's meadow and paved routes split around the hedge and
 rejoin before the final hurdle. Woodland adds three hills, jumpable logs and
 timber dodges. All retain two authored sniff opportunities without
-rubber-banding. Additional teaching, medal thresholds, cosmetics and endless
+rubber-banding. Further teaching, medal thresholds, cosmetics and endless
 sections remain open design decisions.

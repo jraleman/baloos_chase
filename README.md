@@ -159,6 +159,7 @@ Gameplay sounds are synthesized locally.
 | `chase\*_view.gd`, `chase\baloo_model.gd` | Shared presentation, course-specific scenery and Baloo; no gameplay authority |
 | `ui\chase_hud.gd`, `ui\medal_badge.gd` | Responsive prompts, Gold targets, touch controls and procedural medal badges |
 | `tools\cover_art.gd`, `assets\cover.png` | Original square cover, staged from the actual Baloo and fetch-ball meshes |
+| `tools\tutorial_driver.gd`, `assets\video\` | Real-input walkthrough and matching instructions-screen poster |
 | `tests\` | Rule, adapter and live-scene regressions |
 
 The ball uses the game's own fixed-step simulation rather than a `RigidBody3D`.
@@ -168,6 +169,44 @@ change a throw or catch. Terrain meshes, ball contacts, obstacle placement and
 character footing share the course's height profile and surface normals.
 Jumps use world-space gravity; the camera follows ground elevation, not jump
 height, so hills do not introduce head bob.
+
+## How-to-play walkthrough
+
+The shared instructions screen includes a **67-second, captioned walkthrough**
+and matching poster. It teaches aiming, charging and releasing a real throw,
+automatic running, steering, jumping, sniff opportunities and the Retrieve
+prompt, then follows the earned unlocks into the park's meadow fork and
+woodland trail. The final cards explain optional medals, retries and the
+other input options. The written Guide retains the complete rules and
+current bindings; the host supplies pause/replay and reduced-motion behavior.
+
+`tools\tutorial_driver.gd` sends actual keyboard events through the gameplay
+input adapter and presses the real Next course buttons. All three balls are
+recovered without stumbles, using ordinary model time, collision checks and
+saves. The first Retrieve prompt stays visible briefly before the catch.
+The recorder rejects incomplete takes and refuses profiles containing Baloo
+progress. It never assigns poses, awards fake medals or bypasses course locks.
+A recording-only inset keeps captions clear of the viewport, HUD and result
+actions; normal gameplay retains its full layout.
+
+Regenerate both assets from this repository with PowerShell 7, Godot and
+ffmpeg on PATH:
+
+```powershell
+..\..\tools\record_tutorials.ps1 -Godot godot -Games baloos_chase -Variants solo
+godot --headless --path ..\.. --import
+```
+
+The shared wrapper creates and removes its own disposable save profile. Its
+Linux/macOS counterpart, `tools\record_tutorials.sh` in the host, accepts
+`--games baloos_chase --variants solo`. Both record at 1280x720 and encode a
+silent 960x540, 30 FPS Theora video at quality 7. The art-only WebP poster uses
+the 5.5-second frame, a uniform 0.38 crop at left 0.32/top 0.14, and quality 90.
+Refresh only the poster without launching Godot:
+
+```powershell
+..\..\tools\record_tutorials.ps1 -Games baloos_chase -PostersOnly
+```
 
 ## Cover and web demo
 
@@ -198,21 +237,29 @@ godot --headless --path ..\.. --script res://games/baloos_chase/tests/model_test
 godot --headless --path ..\.. --script res://games/baloos_chase/tests/input_test.gd -- --game=baloos_chase
 godot --headless --path ..\.. --script res://games/baloos_chase/tests/records_test.gd -- --game=baloos_chase
 godot --headless --path ..\.. --script res://games/baloos_chase/tests/scene_test.gd -- --game=baloos_chase
+godot --headless --path ..\.. --script res://games/baloos_chase/tests/tutorial_test.gd -- --game=baloos_chase
 godot --headless --path ..\.. --script res://tests/game_shell_test.gd -- --game=baloos_chase
+godot --headless --path ..\.. --script res://tests/instructions_video_test.gd -- --game=all
 gdformat --check game.gd gameplay.gd options.gd chase ui tests tools
 gdlint game.gd gameplay.gd options.gd chase ui tests tools
 ```
 
-**Use a fresh disposable Godot user profile for scene tests and captures:** they
-exercise real saves, achievements and settings. On Windows, point `APPDATA`,
+**Use a separate fresh disposable Godot user profile for each scene test,
+tutorial test or capture:** they exercise real saves, achievements and settings.
+Do not reuse the scene suite's completed profile for the tutorial suite.
+On Windows, point `APPDATA`,
 `HOME` and `XDG_DATA_HOME` at a temporary directory in the validation process.
 When using the Windows GUI executable directly from PowerShell, launch it with
 `Start-Process -NoNewWindow -Wait -PassThru` and check `.ExitCode`; also check
 the output for script errors, which Godot may report with exit code zero.
-The scene suite and capture tool refuse to run over existing Baloo progress.
+The scene suite, tutorial driver and capture tool refuse existing Baloo progress.
 The scene suite checks sequential fresh-start locks, migration from both
 backyard-only and two-course saves, medal tiers, record comparisons and save
-failure feedback.
+failure feedback. The tutorial suite checks caption clearance and unchanged
+normal layouts, completes the actual three-course recording inputs and reloads
+their saved recoveries. Its final refusal of a now-used profile intentionally
+logs one `Baloo tutorial recording requires a fresh disposable user profile`
+error; this is not a script parse error or an exit-time resource leak.
 
 `tools\capture.gd` captures all three courses, both park forks, woodland hills
 and obstacles, course-unlock results, portrait/landscape results and touch

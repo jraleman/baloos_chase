@@ -9,6 +9,8 @@ static func manifest() -> GameManifest:
 	game.title = "Baloo's Chase"
 	game.tagline = "He gets the ball. You do the fetching."
 	game.gameplay_scene_path = "res://games/baloos_chase/gameplay.tscn"
+	game.tutorial_video_path = "res://games/baloos_chase/assets/video/tutorial.ogv"
+	game.tutorial_poster_path = "res://games/baloos_chase/assets/video/tutorial_poster.webp"
 	game.menu_order = 19
 	game.supports_multiplayer = false
 	game.supports_cpu_opponent = false
