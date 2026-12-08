@@ -2,6 +2,8 @@ extends RefCounted
 
 static var _materials: Dictionary = {}
 static var _round_mesh: ArrayMesh
+static var _mold: SphereMesh
+const Detail = preload("res://scripts/miniature_detail.gd")
 
 
 static func material(color: Color, unshaded := false) -> StandardMaterial3D:
@@ -61,6 +63,21 @@ static func _sphere_point(ring: int, sector: int) -> Vector3:
 	return (
 		Vector3(sin(latitude) * cos(longitude), cos(latitude), sin(latitude) * sin(longitude)) * 0.5
 	)
+
+
+## Figures have clean shadow bands; scenery keeps its original facets.
+static func molded_oval(
+	parent: Node3D, title: String, at: Vector3, size: Vector3, color: Color
+) -> MeshInstance3D:
+	if _mold == null:
+		_mold = SphereMesh.new()
+		_mold.radius = 0.5
+		_mold.height = 1.0
+		_mold.radial_segments = 16
+		_mold.rings = 6
+	var result := part(parent, title, _mold, at, color, size)
+	result.material_override = Detail.ink(color)
+	return result
 
 
 static func _triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:

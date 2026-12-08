@@ -1,6 +1,7 @@
 extends Node3D
 
 const Toy = preload("res://games/baloos_chase/chase/toy_mesh.gd")
+const Detail = preload("res://scripts/miniature_detail.gd")
 const Dog = preload("res://games/baloos_chase/chase/baloo_model.gd")
 const State = preload("res://games/baloos_chase/chase/chase_state.gd")
 const Course = preload("res://games/baloos_chase/chase/course.gd")
@@ -10,6 +11,7 @@ var course := Course.new()
 var camera: Camera3D
 var baloo: Node3D
 var runner: Node3D
+var _runner_head: Node3D
 var ball: Node3D
 var dog_label: Label3D
 var landing: Node3D
@@ -36,12 +38,16 @@ static func create_ball() -> Node3D:
 	seam.rings = 16
 	seam.ring_segments = 6
 	Toy.part(visual, "CreamSeam", seam, Vector3.ZERO, Color("fff3cf"))
+	var stripe := Toy.part(visual, "ClubStripe", seam, Vector3.ZERO, Color("367e83"))
+	stripe.rotation.z = PI * 0.41
 	return visual
 
 
 func _ready() -> void:
 	_lighting()
 	_build_yard()
+	_fetch_pennants()
+	_ball_library()
 	baloo = Dog.new()
 	add_child(baloo)
 	_build_runner()
@@ -74,6 +80,51 @@ func _ready() -> void:
 	camera.near = 0.08
 	camera.far = 220.0
 	add_child(camera)
+
+
+func _fetch_pennants() -> void:
+	var trim := Detail.new()
+	var teal := Color("347e80")
+	var canvas := Color("f4c368")
+	for side: float in [-1, 1]:
+		var post := Vector3(side * (course.half_width + 0.75), 0, -4.5)
+		post.y = course.terrain_height(post)
+		trim.rod(post, post + Vector3.UP * 2.75, 0.075, teal)
+		trim.oval(post + Vector3.UP * 2.80, Vector3.ONE * 0.22, canvas)
+		var offset := Vector3.RIGHT * side
+		var flag := post + offset * 0.60 + Vector3.UP * 2.20
+		trim.box(flag, Vector3(1.18, 0.78, 0.05), canvas)
+		trim.panel(flag + offset * 0.58 + Vector3.UP * 0.39,
+			flag + offset * 1.18 + Vector3.UP * 0.22,
+			flag + offset * 0.58 - Vector3.UP * 0.28, Vector3.BACK, canvas)
+		var stamp := flag + Vector3(0, -0.06, 0.035)
+		trim.oval(stamp, Vector3(0.34, 0.22, 0.04), teal)
+		for toe in 3:
+			trim.oval(stamp + Vector3((toe - 1) * 0.15, 0.18 - absf(toe - 1) * 0.04, 0),
+				Vector3(0.105, 0.14, 0.04), teal)
+	trim.attach(self, "FetchClubPennants")
+
+
+func _ball_library() -> void:
+	var booth := Detail.new()
+	var at := Vector3(6.7, 0, -9.3)
+	at.y = course.terrain_height(at)
+	var teal := Color("407877")
+	var paper := Color("f0dfbc")
+	booth.box(at + Vector3.UP * 1.08, Vector3(2.72, 2.16, 1.45), teal)
+	booth.box(at + Vector3(0, 1.10, 0.74), Vector3(2.37, 1.57, 0.09), Color("324d50"))
+	for shelf in 2:
+		var y := 0.48 + shelf * 0.75
+		booth.box(at + Vector3(0, y, 0.80), Vector3(2.40, 0.12, 0.36), paper)
+		for ball_index in 3 - shelf:
+			booth.oval(at + Vector3(-0.74 + ball_index * 0.72, y + 0.30, 0.83),
+				Vector3.ONE * 0.49, [GOLD, paper, Color("c7765e")][ball_index])
+	booth.box(at + Vector3.UP * 2.26, Vector3(3.19, 0.24, 1.85), paper)
+	booth.rod(at + Vector3.UP * 2.37, at + Vector3.UP * 2.93, 0.11, teal)
+	var crest := at + Vector3.UP * 3.20
+	booth.oval(crest, Vector3.ONE * 0.88, GOLD)
+	booth.box(crest, Vector3(0.91, 0.10, 0.33), teal, Vector3(0, 0, 0.40))
+	booth.attach(self, "ClubBallLibrary")
 
 
 func _lighting() -> void:
@@ -109,7 +160,11 @@ func _build_yard() -> void:
 	Toy.box(
 		self, "NeighborhoodLawn", Vector3(0, -0.35, -40), Vector3(160, 0.6, 220), Color("719757")
 	)
-	Toy.box(self, "FetchingLawn", Vector3(0, -0.08, -42), Vector3(10.3, 0.16, 97), Color("89b265"))
+	var lawn := Toy.box(self, "FetchingLawn", Vector3(0, -0.08, -42),
+		Vector3(10.3, 0.16, 97), Color("89b265"))
+	var turf := ShaderMaterial.new()
+	turf.shader = preload("res://games/baloos_chase/chase/fetch_lawn.gdshader")
+	lawn.material_override = turf
 	for distance in range(3, 30):
 		for column in 2:
 			Toy.box(
@@ -459,23 +514,54 @@ func _build_runner() -> void:
 	runner = Node3D.new()
 	runner.name = "Runner"
 	add_child(runner)
-	Toy.oval(runner, "Tee", Vector3(0, 1.05, 0), Vector3(0.64, 0.72, 0.4), Color("367e83"))
-	Toy.oval(runner, "Head", Vector3(0, 1.63, -0.04), Vector3(0.43, 0.47, 0.4), Color("d7a47b"))
-	Toy.oval(runner, "Cap", Vector3(0, 1.84, 0), Vector3(0.49, 0.2, 0.47), GOLD)
-	Toy.box(runner, "CapBrim", Vector3(0, 1.8, -0.28), Vector3(0.45, 0.06, 0.33), GOLD)
+	Toy.molded_oval(runner, "Tee", Vector3(0, 1.05, 0), Vector3(0.64, 0.72, 0.4), Color("367e83"))
+	var detail := Detail.new()
+	var skin := Color("d7a47b")
+	var ink := Color("33414c")
+	_runner_head = Node3D.new()
+	_runner_head.position.y = 1.40
+	runner.add_child(_runner_head)
+	Toy.molded_oval(_runner_head, "Head", Vector3(0, 0.23, -0.04), Vector3(0.43, 0.47, 0.4), skin)
+	Toy.molded_oval(_runner_head, "Cap", Vector3(0, 0.44, 0), Vector3(0.49, 0.2, 0.47), GOLD)
+	Toy.box(_runner_head, "CapBrim", Vector3(0, 0.40, -0.28), Vector3(0.45, 0.06, 0.33), GOLD)
+	var face := Detail.new()
+	face.oval(Vector3(0, 0.21, -0.228), Vector3(0.095, 0.10, 0.10), skin)
+	face.grin(Vector3(0, 0.134, -0.225), Vector3.RIGHT * 0.077, Vector3.UP * 0.049,
+		Vector3.FORWARD * 0.021, -0.15)
+	face.oval(Vector3(0, 0.36, 0.095), Vector3(0.39, 0.13, 0.20), Color("64473b"))
+	face.oval(Vector3(0, 0.418, 0.219), Vector3(0.16, 0.064, 0.034), ink)
+	detail.oval(Vector3(0, 1.38, 0), Vector3(0.32, 0.11, 0.29), GOLD)
+	detail.oval(Vector3(0, 0.77, 0), Vector3(0.52, 0.21, 0.34), ink)
+	# A little scarf knot reads from behind, where most of the chase is seen.
+	detail.oval(Vector3(0.05, 1.35, 0.14), Vector3(0.13, 0.12, 0.10), GOLD)
+	detail.oval(Vector3(0.10, 1.26, 0.17), Vector3(0.10, 0.22, 0.055), GOLD, Vector3(0, 0, 0.38))
 	for side in [-1, 1]:
+		face.oval(Vector3(side * 0.20, 0.22, -0.015), Vector3(0.10, 0.13, 0.10), skin)
+		face.oval(Vector3(side * 0.09, 0.28, -0.213), Vector3(0.107, 0.091, 0.046), Color("fff3df"))
+		face.oval(Vector3(side * 0.088, 0.277, -0.233), Vector3(0.06, 0.068, 0.029), ink)
+		face.oval(Vector3(side * 0.088 - 0.006, 0.292, -0.247), Vector3.ONE * 0.018, Color.WHITE)
+		face.oval(Vector3(side * 0.087, 0.337, -0.195), Vector3(0.111, 0.025, 0.041),
+			Color("64473b"), Vector3(0, 0, side * -0.18))
 		var leg := Node3D.new()
 		leg.position = Vector3(side * 0.18, 0.79, 0)
 		runner.add_child(leg)
 		runner_legs.append(leg)
-		Toy.oval(leg, "Trousers", Vector3(0, -0.3, 0), Vector3(0.23, 0.62, 0.25), Color("3a4957"))
-		Toy.oval(leg, "Shoe", Vector3(0, -0.71, -0.08), Vector3(0.27, 0.18, 0.43), Color("cf6c55"))
+		Toy.molded_oval(leg, "Trousers", Vector3(0, -0.3, 0), Vector3(0.23, 0.62, 0.25), Color("3a4957"))
+		Toy.molded_oval(leg, "Shoe", Vector3(0, -0.71, -0.08), Vector3(0.27, 0.18, 0.43), Color("cf6c55"))
 		var arm := Node3D.new()
 		arm.position = Vector3(side * 0.38, 1.28, 0)
 		runner.add_child(arm)
 		runner_arms.append(arm)
-		Toy.oval(arm, "Sleeve", Vector3(0, -0.1, 0), Vector3(0.23, 0.29, 0.26), Color("367e83"))
-		Toy.oval(arm, "Arm", Vector3(0, -0.33, 0), Vector3(0.16, 0.38, 0.18), Color("d7a47b"))
+		Toy.molded_oval(arm, "Sleeve", Vector3(0, -0.1, 0), Vector3(0.23, 0.29, 0.26), Color("367e83"))
+		Toy.molded_oval(arm, "Arm", Vector3(0, -0.33, 0), Vector3(0.16, 0.38, 0.18), Color("d7a47b"))
+		var hand := Detail.new()
+		hand.oval(Vector3(side * 0.009, -0.175, 0), Vector3(0.208, 0.052, 0.238), GOLD)
+		hand.oval(Vector3(0, -0.47, -0.035), Vector3(0.19, 0.19, 0.22), skin)
+		hand.oval(Vector3(-side * 0.06, -0.45, -0.10), Vector3(0.095, 0.12, 0.10), skin)
+		hand.attach(arm, "CuffAndHand")
+	face.attach(_runner_head, "FaceAndHair")
+	detail.attach(runner, "NeckerchiefAndWaist")
+	Detail.ink_figure(runner)
 
 
 func present(state: RefCounted, delta: float, reduced_motion: bool, snap := false) -> void:
@@ -510,6 +596,12 @@ func present(state: RefCounted, delta: float, reduced_motion: bool, snap := fals
 			runner_arms[index].rotation.z = 0.0
 	if state.phase == State.Phase.FETCH and state.phase_time < 0.3:
 		runner_arms[1].rotation.x = 2.5 - state.phase_time * 7
+	var to_dog: Vector3 = state.dog - state.player
+	_runner_head.rotation.y = (
+		clampf(atan2(-to_dog.x, maxf(-to_dog.z, 0.1)), -0.52, 0.52)
+		if chasing and not reduced_motion else 0.0
+	)
+	_runner_head.rotation.z = 0.21 if state.stumble_left > 0.0 else 0.0
 	runner.basis = _actor_basis(state.player, 0.0)
 	runner.rotate_object_local(Vector3.BACK, -0.13 if state.stumble_left > 0 else 0.0)
 	match state.phase:

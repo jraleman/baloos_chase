@@ -11,7 +11,7 @@ static func design() -> Dictionary:
 		"paper": Color("fff3cf"),
 		"ink": Color("18372f"),
 		"accent": Color("ffc866"),
-		"motif": "garden",
+		"motif": "club",
 		"camera": Vector3(23, 13, -5),
 		"photo": Rect2(0, 337, 1024, 592),
 		"lettering":
